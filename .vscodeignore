@@ -13,3 +13,4 @@ dist/**
 .gitignore
 .gitattributes
 README.en.md
+HANDOFF.md
