@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// Builds a release and uploads it to the home server's release folder (served by Docker/Caddy over Tailscale).
+// Builds a release, uploads it to the home server's release folder (served by Docker/Caddy over Tailscale),
+// then attaches the same files to the GitHub Release v<version> with gh (no Actions).
 //
-//   npm run release            test, build exe + vsix, upload, keep the newest KEEP versions on the server
-//   npm run release -- --no-build   upload what is already in dist/ for the current version
+//   npm run release                      test, build exe + vsix, upload to the home server, then GitHub
+//   npm run release -- --no-build        upload what is already in dist/ for the current version
+//   npm run release -- --no-home         skip the home server (GitHub only)
+//   npm run release -- --no-github       skip GitHub (home server only)
 //
 // Server: ssh alias "homesrv", folder ~/t3-theme-studio/releases, URL http://mirror.example:3300/
 // latest.yml goes up last, so a reader never sees a version whose files aren't there yet.
@@ -40,6 +43,11 @@ if (missing.length) { console.error("빌드 파일이 없어요: " + missing.joi
 const latest = fs.readFileSync(path.join(root, dist, "latest.yml"), "utf8");
 if (!latest.includes(`version: ${version}`)) { console.error(`dist/latest.yml이 ${version} 버전이 아니에요. 다시 빌드하세요.`); process.exit(1); }
 
+const files = [...want.map(([d, f]) => `${d}/${f}`), `${dist}/latest.yml`];
+if (!process.argv.includes("--no-home")) uploadHome();
+if (!process.argv.includes("--no-github")) uploadGitHub();
+
+function uploadHome() {
 console.log(`\n${HOST}:~/${DIR} 에 ${version} 올리는 중…`);
 run("ssh", [HOST, `mkdir -p ~/${DIR}`]);
 run("scp", [...want.map(([d, f]) => `${d}/${f}`), `${HOST}:${DIR}/`]);
@@ -48,4 +56,22 @@ run("scp", [`${dist}/latest.yml`, `${HOST}:${DIR}/latest.yml`]);
 // keep the newest KEEP versions (by semver in the file names); latest.yml and other files stay
 const prune = `cd ~/${DIR} && ls | grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+' | sort -uV | head -n -${KEEP} | while read v; do rm -f -- *-"$v".exe *-"$v".exe.blockmap *-"$v"-portable.exe *-"$v".vsix; echo "지운 버전: $v"; done; true`;
 run("ssh", [HOST, prune]);
-console.log(`\n완료: ${URL}`);
+console.log(`\n홈서버 완료: ${URL}`);
+}
+
+/** Attaches the files to the GitHub Release v<version>: creates it if missing, otherwise overwrites the files. */
+function uploadGitHub() {
+  const tag = `v${version}`;
+  const quiet = (cmd, args) => { try { return execFileSync(cmd, args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return null; } };
+  console.log(`\nGitHub Release ${tag} 에 올리는 중…`);
+  if (quiet("gh", ["release", "view", tag, "--json", "tagName"]) !== null) {
+    run("gh", ["release", "upload", tag, ...files, "--clobber"]);
+  } else {
+    // tag the commit that was built, if GitHub has it; otherwise gh tags the default branch
+    const head = quiet("git", ["rev-parse", "HEAD"]);
+    const pushed = head && quiet("git", ["branch", "-r", "--contains", head]);
+    if (!pushed) console.warn("지금 커밋이 GitHub에 없어서 기본 브랜치 최신 커밋에 태그를 붙여요. 먼저 git push 하는 게 좋아요.");
+    run("gh", ["release", "create", tag, ...files, "--title", tag, "--generate-notes", ...(pushed ? ["--target", head] : [])]);
+  }
+  console.log(`\nGitHub 완료: ${quiet("gh", ["release", "view", tag, "--json", "url", "-q", ".url"]) || tag}`);
+}

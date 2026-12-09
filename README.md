@@ -130,14 +130,15 @@ npm run dist
 - 터미널 글자, 파일 트리, diff 내부는 CSS로 못 바꿔요. 이건 색 역할로 바꾸세요.
 
 ## 배포
-배포 파일은 GitHub가 아니라 홈서버에 올려요. 명령 하나로 끝나요.
+배포 파일은 홈서버와 GitHub Release 두 곳에 올려요. 명령 하나로 끝나요(GitHub Actions는 안 써요).
 ```
 npm run release
 ```
 1. 테스트를 돌리고, 설치형 exe, portable exe, `.vsix`를 빌드해요.
 2. SSH로 `homesrv:~/t3-theme-studio/releases/`에 복사해요(`latest.yml`은 맨 마지막에).
 3. 서버에는 최신 3개 버전만 남기고 오래된 건 지워요(서버 디스크가 작아서요).
+4. 같은 파일을 `gh`로 GitHub Release `v<버전>`에 올려요. Release가 없으면 만들고, 이미 있으면 파일만 덮어써요.
 
-먼저 `package.json`의 `version`을 올리세요. 이미 `dist/`에 빌드해 둔 걸 올리기만 하려면 `npm run release -- --no-build`를 쓰세요.
+먼저 `package.json`의 `version`을 올리세요. 옵션: `--no-build`(이미 `dist/`에 빌드해 둔 걸 올리기만), `--no-home`(GitHub에만), `--no-github`(홈서버에만). 예: `npm run release -- --no-build --no-home`
 
 올린 파일은 **http://mirror.example:3300/** 에서 받을 수 있어요(Tailscale 연결된 기기에서만). 서버의 Caddy 컨테이너가 열어 주고, 설정은 서버의 `~/t3-theme-studio/compose.yml`에 있어요(그 폴더에서 `docker compose up -d`). 빌드에는 이미 업데이트 주소가 들어 있어서(`package.json`의 `build.publish`), 나중에 앱 자동 업데이트를 붙여도 서버는 손댈 필요가 없어요.

@@ -129,14 +129,15 @@ Icon: `media/icon.svg` (and `icon-small.svg` for 32px and below) is the source. 
 - The terminal text, file tree, and diff internals can't be changed with CSS; use color roles for those.
 
 ## Release
-Releases go to the home server, not GitHub. One command does it all:
+Releases go to the home server and to GitHub Releases. One command does it all (no GitHub Actions):
 ```
 npm run release
 ```
 1. Runs the tests, builds the installer, the portable exe and the `.vsix`.
 2. Copies them over SSH to `homesrv:~/t3-theme-studio/releases/` (`latest.yml` last).
 3. Keeps the newest 3 versions on the server and deletes older ones (the disk is small).
+4. Attaches the same files to the GitHub Release `v<version>` with `gh`, creating it if needed; an existing release just gets its files overwritten.
 
-Bump `version` in `package.json` first. `npm run release -- --no-build` uploads what's already in `dist/`.
+Bump `version` in `package.json` first. Options: `--no-build` (upload what's already in `dist/`), `--no-home` (GitHub only), `--no-github` (home server only), e.g. `npm run release -- --no-build --no-home`.
 
 The files are served at **http://mirror.example:3300/** (Tailscale only) by a Caddy container: `~/t3-theme-studio/compose.yml` on the server (`docker compose up -d` in that folder). Builds already carry the update address (`build.publish` in `package.json`), so an in-app updater can be added later without changing the server.
