@@ -1,134 +1,143 @@
 # T3 Theme Studio
 
-A Figma-style GUI editor for T3 Code themes. Every edit shows up in the T3 Code app right away.
-It works as an extension for **Windsurf, VS Code, and Antigravity**, and also runs standalone with no editor.
+**한국어** · [English](README.en.md)
 
-## How it works
+T3 Code 테마를 Figma처럼 화면을 보면서 고치는 편집기예요. 고친 내용은 T3 Code 앱에 바로 반영돼요.
+**Windsurf, VS Code, Antigravity** 확장으로 쓸 수도 있고, 에디터 없이 단독 앱으로도 쓸 수 있어요.
+
+## 동작 방식
 
 ```
-my-theme.t3theme.css  (+ assets/)  ──on every edit──▶  ~/.t3/userdata/themes/my-theme.json
-   GUI designer / code editor         assets inlined as data: URIs   (T3 Code watches this folder → the app repaints)
+my-theme.t3theme.css  (+ assets/)  ──고칠 때마다──▶  ~/.t3/userdata/themes/my-theme.json
+   GUI 디자이너 / 코드 편집기          에셋은 data: URI로 내장       (T3 Code가 이 폴더를 지켜보다가 → 앱을 다시 그려요)
 ```
 
-- The `.t3theme.css` file is the single source of truth. The GUI and the code editor edit the same file.
-- **Asset auto-conversion**: put images or fonts in `assets/` next to the theme file and reference them with `url("./assets/file")`. When the theme is applied they're inlined as `data:` URIs. Only assets you actually use are inlined.
-- Run **Apply to T3 Code** once and that theme becomes the current one. After that, edits apply live.
+- 원본은 `.t3theme.css` 파일 하나예요. GUI와 코드 편집기가 같은 파일을 고쳐요.
+- **에셋 자동 변환**: 테마 파일 옆 `assets/` 폴더에 이미지나 폰트를 넣고 `url("./assets/파일")`로 쓰면, 적용할 때 `data:` URI로 들어가요. 실제로 쓰는 에셋만 들어가요.
+- **T3 Code에 적용**을 한 번 누르면 그 테마가 현재 테마가 돼요. 그다음부터는 고치는 대로 바로 반영돼요.
 
-## Designer (GUI)
+## 디자이너 (GUI)
 
-Opening a `.t3theme.css` file opens the designer by default. You can also use the editor title-bar button, or **T3 Theme: 디자이너로 열기** (Open in designer). The layout follows Figma.
+`.t3theme.css` 파일을 열면 기본으로 디자이너가 열려요. 에디터 제목 표시줄 버튼이나 **T3 Theme: 디자이너로 열기** 명령으로도 열 수 있어요. 화면 구성은 Figma를 따랐어요.
 
-| Area | What it does |
+| 영역 | 하는 일 |
 | --- | --- |
-| Center canvas | The real T3 Code screen (see [Preview](#preview)) on an infinite canvas you can zoom and pan. Hover shows a blue outline; click selects (corner handles, size badge). Drop an image onto an element and it becomes that element's background. |
-| Bottom toolbar | Move (V) and Hand (H) tools, dark/light preview, zoom menu |
-| Left: Layers | The stable T3 selectors as a grouped tree. A purple dot means the element has styles; dimmed entries aren't in the preview but still apply in the real app. |
-| Left: Assets | Add images and fonts. CSS budget bar (assets, styles, remaining), per-asset inlined size list, and the theme background image (up to 16 MB). |
-| Right: Design | With nothing selected: **base colors**, **presets**, theme name, id, base mode, the **chat background** (solid, gradient, or image), and a short how-to. With an element selected: layer (opacity, corner radius, hide), size and padding, fill, border, text, effects (shadow, background blur), related color roles, and other CSS properties. |
-| Right: Color roles | Search and edit the 61 color roles for the mode you're previewing |
-| Top bar | Undo/redo, sync status, **Apply to T3 Code** (green while T3 Code is using this theme), open as code |
-| Bottom drawer | Hand-written CSS (`@keyframes`, `@media`, complex selectors…), the generated CSS, and Problems |
+| 가운데 캔버스 | 실제 T3 Code 화면([미리보기](#미리보기) 참고)이 무한 캔버스 위에 있어요. 확대·이동할 수 있고, 마우스를 올리면 파란 테두리, 클릭하면 선택(모서리 핸들, 크기 표시)돼요. 요소 위에 이미지를 끌어다 놓으면 그 요소의 배경이 돼요. |
+| 아래 도구 막대 | 이동(V)·손(H) 도구, 다크/라이트 미리보기, 확대 메뉴 |
+| 왼쪽: 레이어 | T3에서 고칠 수 있는 선택자를 묶어서 트리로 보여 줘요. 보라 점은 스타일이 들어간 요소, 흐린 항목은 미리보기에는 없지만 실제 앱에는 적용되는 요소예요. |
+| 왼쪽: 에셋 | 이미지·폰트 추가. CSS 용량 막대(에셋, 스타일, 남은 양), 에셋별 용량, 테마 배경 이미지(최대 16 MB) |
+| 오른쪽: 디자인 | 아무것도 선택하지 않으면 **기본 색**, **프리셋**, 테마 이름·id·기본 모드, **채팅 배경**(단색, 그라디언트, 이미지), 짧은 사용법이 나와요. 요소를 선택하면 레이어(불투명도, 모서리, 숨기기), 크기·여백, 채우기, 테두리, 글자, 효과(그림자, 배경 흐림), 관련 색 역할, 그 밖의 CSS 속성을 고칠 수 있어요. |
+| 오른쪽: 색 역할 | 지금 보고 있는 모드의 색 역할 61개를 찾아서 고쳐요 |
+| 위쪽 막대 | 실행 취소/다시 실행, 동기화 상태, **T3 Code에 적용**(T3가 이 테마를 쓰는 중이면 초록색), 코드로 열기 |
+| 아래 서랍 | 직접 쓴 CSS(`@keyframes`, `@media`, 복잡한 선택자 등), 생성된 CSS, 문제 목록 |
 
-### Quick start
-1. With nothing selected, the right panel shows **Base colors** (background, accent, text) and **Presets** (T3 default, Dracula, Nord, Tokyo Night, Catppuccin, Gruvbox, One Dark, Rosé Pine, and more). Change those three colors or click a preset, and the other color roles (sidebar, cards, borders, bubbles…) follow. Roles you edited by hand in the Color roles tab stay as they are.
-2. Click anything on the canvas to style it. The path above the selection shows its parents; click one, double-click the canvas, or press **Shift+Enter** to select one level up.
-3. If T3 Code is using a different theme, a banner says so, with a button to apply this one. Once it's applied, the top-bar button turns green (**live**) and every edit shows up in the app right away.
+### 빠르게 시작하기
+1. 아무것도 선택하지 않으면 오른쪽에 **기본 색**(배경, 강조, 글자)과 **프리셋**(T3 기본, Dracula, Nord, Tokyo Night, Catppuccin, Gruvbox, One Dark, Rosé Pine 등)이 나와요. 이 세 색만 바꾸거나 프리셋을 누르면 나머지 색 역할(사이드바, 카드, 테두리, 말풍선 등)이 따라 바뀌어요. 색 역할 탭에서 직접 고친 색은 그대로 둬요.
+2. 캔버스에서 아무거나 눌러서 꾸며요. 선택 위쪽 경로에 부모 요소들이 나와요. 경로를 누르거나, 캔버스를 더블클릭하거나, **Shift+Enter**를 누르면 한 단계 위를 선택해요.
+3. T3 Code가 다른 테마를 쓰고 있으면 배너가 뜨고, 이 테마를 적용하는 버튼이 있어요. 적용하면 위쪽 버튼이 초록색(**실시간**)이 되고, 고치는 대로 앱에 바로 보여요.
 
-### Preview
-The canvas renders T3 Code's own markup with T3 Code's own stylesheet, applied the same way the app applies a theme (`data-theme-id` on `<html>`, colors as `--app-theme-*` variables, your CSS on top).
-- The stylesheet and its fonts are read from your installed T3 Code (`resources/server.asar`) and cached in `%LOCALAPPDATA%\t3-theme-studio\t3-css`. Nothing from T3 Code's CSS ships with this extension, and the cache refreshes when T3 Code updates. Set `T3_THEME_STUDIO_SERVER_ASAR` to point at a non-standard install.
-- The markup (`media/t3-preview.json`) is a snapshot of a real T3 Code thread with sample text only, taken from a throwaway instance. Rebuild it from a capture with `node tools/build-preview.js`, which strips the machine name, remote images, and editable fields. T3 Code is MIT-licensed, (c) T3 Tools
-- Clicking text inside a user message selects the bubble. Note that the real app styles user text with `.chat-markdown` too, so a `.chat-markdown` rule affects both sides.
-- Without T3 Code installed, the canvas falls back to the built-in mock screen.
-- Not in the snapshot (dimmed in Layers): thread details card, terminal drawer, switch, select, popover, menu, tooltip.
+### 미리보기
+캔버스는 T3 Code의 실제 마크업에 T3 Code의 실제 스타일시트를 입혀서, 앱이 테마를 적용하는 방식 그대로 그려요(`<html>`의 `data-theme-id`, 색은 `--app-theme-*` 변수, 그 위에 내 CSS).
+- 스타일시트와 폰트는 설치된 T3 Code(`resources/server.asar`)에서 읽어서 `%LOCALAPPDATA%\t3-theme-studio\t3-css`에 캐시해요. T3 Code의 CSS는 이 확장에 들어 있지 않고, T3 Code가 업데이트되면 캐시도 새로 받아요. 설치 위치가 다르면 `T3_THEME_STUDIO_SERVER_ASAR` 환경 변수로 지정하세요.
+- 마크업(`media/t3-preview.json`)은 테스트용 T3에서 예시 글로만 만든 대화 화면 스냅샷이에요. `node tools/build-preview.js`로 다시 만들 수 있고, 이때 컴퓨터 이름, 외부 이미지, 입력 칸 내용은 지워져요. T3 Code는 MIT 라이선스예요, (c) T3 Tools.
+- 사용자 메시지 안의 글자를 누르면 말풍선이 선택돼요. 실제 앱은 사용자 글자에도 `.chat-markdown`을 쓰기 때문에, `.chat-markdown` 규칙은 양쪽 메시지에 다 적용돼요.
+- 확대 중 성능을 위해, T3 화면에 깔린 옅은 노이즈 질감(`--surface-grain`)은 미리보기에서만 이미지로 바꿔서 그려요. 보통 배율에서는 똑같이 보이고, 테마 파일에는 영향이 없어요.
+- T3 Code가 설치돼 있지 않으면 내장된 모의 화면을 보여 줘요.
+- 스냅샷에 없는 요소(레이어에서 흐리게 표시): 스레드 상세 카드, 터미널 서랍, 스위치, 셀렉트, 팝오버, 메뉴, 툴팁
 
-### Fills and gradients
-Click a fill row to open its popover, with **Solid**, **Gradient**, and **Image** tabs.
-- Gradient: pick linear or radial and set the angle. Click the bar to add a color stop. Drag stops or move them with the arrow keys; Delete removes one.
-- Image: pick an asset image or the theme background image, then choose size (cover, contain, tile, original) and position.
+### 채우기와 그라디언트
+채우기 줄을 누르면 **단색**, **그라디언트**, **이미지** 탭이 있는 팝오버가 열려요.
+- 그라디언트: 선형/원형을 고르고 각도를 정해요. 막대를 누르면 색 지점이 추가돼요. 지점은 끌거나 화살표 키로 옮기고, Delete로 지워요.
+- 이미지: 에셋 이미지나 테마 배경 이미지를 고르고, 크기(cover, contain, 바둑판, 원본)와 위치를 정해요.
 
-### Adjusting numbers
-Drag the icon or letter (W, H, X, Y…) on the left of any number field left or right to change the value. Hold Shift for 10× steps or Alt for 0.1× steps. The ↑/↓ keys inside the field work too. This covers opacity, size, radius, padding, angle, shadow, gradient stop position, and every other number.
+### 숫자 조절
+숫자 칸 왼쪽의 아이콘이나 글자(W, H, X, Y 등)를 좌우로 끌면 값이 바뀌어요. Shift를 누르면 10배, Alt를 누르면 0.1배씩 바뀌어요. 칸 안에서 ↑/↓ 키도 돼요. 불투명도, 크기, 모서리, 여백, 각도, 그림자, 그라디언트 지점 위치 등 모든 숫자에 똑같이 적용돼요.
 
-### Canvas controls
-| Action | How |
+### 캔버스 조작
+| 동작 | 방법 |
 | --- | --- |
-| Zoom | Ctrl+wheel (around the cursor), `+` / `-` |
-| Pan | Wheel (vertical), Shift+wheel (horizontal), Space+drag, middle-button drag, Hand tool (H) |
-| Zoom to fit | Shift+1 |
-| Zoom to selection | Shift+2 |
+| 확대/축소 | Ctrl+휠(커서 기준), `+` / `-` |
+| 이동 | 휠(세로), Shift+휠(가로), Space+드래그, 가운데 버튼 드래그, 손 도구(H) |
+| 화면에 맞추기 | Shift+1 |
+| 선택한 요소로 확대 | Shift+2 |
 | 100% | Shift+0 |
-| Select the parent element | Shift+Enter, or double-click |
-| Deselect, close popover | Esc |
-| Undo / redo | Ctrl+Z / Ctrl+Shift+Z |
+| 부모 요소 선택 | Shift+Enter 또는 더블클릭 |
+| 선택 해제, 팝오버 닫기 | Esc |
+| 실행 취소 / 다시 실행 | Ctrl+Z / Ctrl+Shift+Z |
 
-Everything also works from the keyboard: arrow keys move through, expand, and collapse the layer tree, and switch tabs and toggles.
+키보드로도 다 할 수 있어요. 화살표 키로 레이어 트리를 이동·펼치기·접기 하고, 탭과 토글도 바꿀 수 있어요.
 
-File structure: header (`@id`, `@name`, `@appearance`) → color blocks → `@designer-start … @designer-end` (managed by the GUI) → hand-written CSS (preserved exactly as written).
+파일 구조: 머리말(`@id`, `@name`, `@appearance`) → 색 블록 → `@designer-start … @designer-end`(GUI가 관리) → 직접 쓴 CSS(쓴 그대로 보존)
 
-## Usage
+## 사용법
 
-### In an editor
-1. Command palette → **T3 Theme: 새 테마 만들기** (New theme) → the designer opens.
-2. Click elements, style them, drop in assets.
-3. Press **Apply to T3 Code** once. Every edit after that is live, even without saving.
+### 에디터에서
+1. 명령 팔레트 → **T3 Theme: 새 테마 만들기** → 디자이너가 열려요.
+2. 요소를 눌러 꾸미고, 에셋을 끌어다 놓아요.
+3. **T3 Code에 적용**을 한 번 누르면, 그다음부터는 저장하지 않아도 고치는 대로 바로 반영돼요.
 
-Other commands: 기존 테마 가져오기 (import an existing theme from JSON), 배경 이미지 설정 (set background image), 코드로 열기 (open as code), 미리보기 (preview, code-mode only), 내장 테마로 되돌리기 (revert to a built-in theme), 테마 폴더 열기 (open the themes folder).
-Settings: `t3ThemeStudio.openIn` (designer | text), `liveSync`, `themesDir`, `cliPath`.
+다른 명령: 기존 테마 가져오기(JSON에서), 배경 이미지 설정, 코드로 열기, 미리보기(코드 모드 전용), 내장 테마로 되돌리기, 테마 폴더 열기
+설정: `t3ThemeStudio.openIn`(designer | text), `liveSync`, `themesDir`, `cliPath`
 
-### Standalone (no editor)
+### 단독 앱 (에디터 없이)
 ```
-npm install          # once: installs Electron (dev dependency)
+npm install          # 처음 한 번: Electron 설치 (개발용 의존성)
 node studio.js my-theme.t3theme.css
 ```
-The designer opens as a **desktop app** (Electron) with its own window and taskbar icon. If Electron isn't installed, it opens in your default browser instead.
+디자이너가 자체 창과 작업 표시줄 아이콘이 있는 **데스크톱 앱**(Electron)으로 열려요. Electron이 없으면 기본 브라우저로 열려요.
 
-The app starts on a **home screen** (a small file manager), and every theme you open gets its own **tab** in the title bar, like Figma.
-- **Recent files**: themes you opened in the app, newest first.
-- **My themes folder**: `.t3theme.css` files in your work folder (`~/T3Themes` by default). New themes are saved here.
-- **T3 Code themes**: what T3 Code has installed. Click one to edit it. If no edit file exists yet, one is made in your work folder from the installed JSON.
-- Cards show a small preview drawn from the theme's own colors. Switch to list view with the buttons beside the search box. Right-click a card (or use its ⋯ button) to open, duplicate, apply, show in folder, move to the trash, or remove it from recents.
-- The bottom of the sidebar shows which theme T3 Code is using right now.
-- Open tabs are restored the next time you start the app.
+앱은 **홈 화면**(작은 파일 관리자)으로 시작하고, 여는 테마마다 제목 표시줄에 **탭**이 하나씩 생겨요. Figma와 같은 방식이에요.
+- **최근 파일**: 이 앱에서 열었던 테마, 최근 순
+- **내 테마 폴더**: 작업 폴더(기본 `~/T3Themes`)에 있는 `.t3theme.css` 파일. 새 테마도 여기에 저장돼요.
+- **T3 Code 테마**: T3 Code에 설치된 테마. 누르면 바로 편집해요. 편집용 파일이 없으면 설치된 JSON에서 작업 폴더에 하나 만들어요.
+- 카드에는 테마 색으로 그린 작은 미리보기가 나와요. 검색창 옆 버튼으로 목록 보기로 바꿀 수 있어요. 카드를 우클릭(또는 ⋯ 버튼)하면 열기, 복제, 적용, 폴더에서 보기, 휴지통으로, 최근 목록에서 빼기를 할 수 있어요.
+- 사이드바 아래에 T3 Code가 지금 쓰는 테마가 나와요.
+- 앱을 다시 켜면 열려 있던 탭이 그대로 돌아와요.
 
-| Shortcut | Action |
+| 단축키 | 동작 |
 |---|---|
-| Ctrl+N / Ctrl+T | New theme (name, dark/light, starting preset) |
-| Ctrl+O | Open a file |
-| Ctrl+W | Close the current tab (pending edits are saved first) |
-| Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PageDown / PageUp | Next / previous tab |
-| Ctrl+1 … Ctrl+8 | Go to a tab (1 is Home); Ctrl+9 goes to the last tab |
-| Ctrl+F | Search on the home screen |
+| Ctrl+N / Ctrl+T | 새 테마 (이름, 다크/라이트, 시작 프리셋) |
+| Ctrl+O | 파일 열기 |
+| Ctrl+W | 현재 탭 닫기 (고친 내용은 먼저 저장) |
+| Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PageDown / PageUp | 다음 / 이전 탭 |
+| Ctrl+1 … Ctrl+8 | 해당 탭으로 이동 (1은 홈), Ctrl+9는 마지막 탭 |
+| Ctrl+F | 홈 화면에서 검색 |
 
-Opening a second copy of the app (or dragging a file onto the exe) opens the file as a new tab in the window that is already running.
+앱이 이미 켜져 있을 때 앱을 또 실행하거나 exe에 파일을 끌어다 놓으면, 새 창이 아니라 지금 창에 새 탭으로 열려요.
 
-The designer server runs inside the app and listens on 127.0.0.1 only, behind a random token. Edits to the same file from another editor sync both ways.
-Options: `--themes-dir DIR`, `--work-dir DIR` (where new themes go; default `~/T3Themes`), `--state-file PATH` (recent-files list), `--port N`, `--cli PATH` (path to the t3 CLI), `--browser` (default browser instead of the app), `--no-open` (server only; prints the URL).
-In the app, Ctrl+Shift+I opens DevTools and Ctrl+R reloads.
+디자이너 서버는 앱 안에서 돌고, 127.0.0.1에서만 임의 토큰을 붙여서 열려요. 다른 에디터에서 같은 파일을 고쳐도 양쪽이 서로 동기화돼요.
+옵션: `--themes-dir DIR`, `--work-dir DIR`(새 테마를 만들 곳, 기본 `~/T3Themes`), `--state-file PATH`(최근 파일 목록), `--port N`, `--cli PATH`(t3 CLI 경로), `--browser`(앱 대신 기본 브라우저), `--no-open`(서버만 켜고 주소 출력)
+앱에서 Ctrl+Shift+I는 개발자 도구, Ctrl+R은 새로고침이에요.
 
-#### Windows app (exe)
+#### Windows 앱 (exe)
 ```
 npm run dist
 ```
-Builds two files into `dist/`:
-- `T3-Theme-Studio-<version>-portable.exe`: runs directly with nothing to install. It unpacks itself on every launch, so the first window takes a few seconds.
-- `T3-Theme-Studio-Setup-<version>.exe`: installs per user (no admin), with Start menu and desktop shortcuts. Starts faster than the portable exe.
+`dist/`에 파일 두 개가 만들어져요.
+- `T3-Theme-Studio-<버전>-portable.exe`: 설치 없이 바로 실행돼요. 실행할 때마다 압축을 풀어서 첫 창이 뜨는 데 몇 초 걸려요.
+- `T3-Theme-Studio-Setup-<버전>.exe`: 사용자별로 설치돼요(관리자 권한 필요 없음). 시작 메뉴와 바탕화면 바로가기가 생기고, portable보다 빨리 켜져요. 한 번 설치한 뒤에는 바로가기로 켜면 되고, 새 버전이 나오면 새 Setup을 실행해서 덮어 설치하면 돼요.
 
-Neither needs Node or npm on the machine that runs it. You can drag a `.t3theme.css` file onto the exe, or pass it as an argument; the same options as `studio.js` work. The exe isn't code-signed, so Windows SmartScreen may warn on first launch (More info → Run anyway). `npm run dist:dir` builds an unpacked folder only (`dist/win-unpacked`), which is quicker for testing.
+둘 다 실행하는 PC에 Node나 npm이 필요 없어요. exe에 `.t3theme.css` 파일을 끌어다 놓거나 인자로 넘길 수 있고, `studio.js`와 같은 옵션을 써요. 코드 서명이 없어서 처음 실행할 때 Windows SmartScreen 경고가 뜰 수 있어요(추가 정보 → 실행). `npm run dist:dir`은 압축 안 한 폴더(`dist/win-unpacked`)만 만들어서 테스트할 때 더 빨라요.
 
-Icon: `media/icon.svg` (and `icon-small.svg` for 32px and below) is the source. Rebuild the PNG/ICO with `npm run build:icons`.
+아이콘: 원본은 `media/icon.svg`(32px 이하는 `icon-small.svg`)예요. PNG/ICO는 `npm run build:icons`로 다시 만들어요.
 
-## Rules enforced by the app
-- `@id`: lowercase letters, digits, and hyphens only; built-in theme names aren't allowed.
-- Color roles take literal colors only (`#hex`, `rgb()`, `oklch()`…).
-- Blocked: `@import`, `image-set()`, `src()`, and external `url()` (use `assets/` instead).
-- Total CSS (after asset inlining) is capped at 100,000 chars. A theme file is at most about 600 KB, and the app loads at most 32 themes.
-  → Use small SVG/WebP images and subset fonts with unused glyphs removed. Put large photos in the **theme background image** instead.
-- The terminal text, file tree, and diff internals can't be changed with CSS; use color roles for those.
+## 앱이 지키는 규칙
+- `@id`: 영문 소문자, 숫자, 하이픈만 돼요. 내장 테마 이름은 쓸 수 없어요.
+- 색 역할에는 색 값만 쓸 수 있어요(`#hex`, `rgb()`, `oklch()` 등).
+- 막혀 있는 것: `@import`, `image-set()`, `src()`, 외부 `url()`(대신 `assets/`를 쓰세요)
+- 에셋을 넣은 뒤의 전체 CSS는 최대 10만 자예요. 테마 파일 하나는 최대 약 600 KB이고, 앱은 테마를 최대 32개까지 읽어요.
+  → 이미지는 작은 SVG/WebP를 쓰고, 폰트는 안 쓰는 글자를 뺀(서브셋) 걸 쓰세요. 큰 사진은 **테마 배경 이미지**에 넣으세요.
+- 터미널 글자, 파일 트리, diff 내부는 CSS로 못 바꿔요. 이건 색 역할로 바꾸세요.
 
-## Release
-1. Bump `version` in `package.json` and commit.
-2. Tag and push: `git tag v0.7.2 && git push origin v0.7.2`
-3. GitHub Actions (`.github/workflows/release.yml`) runs the tests, builds the installer, the portable exe and the `.vsix` on Windows, and publishes them as a GitHub Release. The tag must match the version in `package.json`.
+## 배포
+배포 파일은 GitHub가 아니라 홈서버에 올려요. 명령 하나로 끝나요.
+```
+npm run release
+```
+1. 테스트를 돌리고, 설치형 exe, portable exe, `.vsix`를 빌드해요.
+2. SSH로 `homesrv:~/t3-theme-studio/releases/`에 복사해요(`latest.yml`은 맨 마지막에).
+3. 서버에는 최신 3개 버전만 남기고 오래된 건 지워요(서버 디스크가 작아서요).
 
-Run the workflow by hand (Actions → Release → Run workflow) to get the same files as a build artifact without making a release. Local builds: `npm run dist` (exe) and `npm run vsix` (extension).
+먼저 `package.json`의 `version`을 올리세요. 이미 `dist/`에 빌드해 둔 걸 올리기만 하려면 `npm run release -- --no-build`를 쓰세요.
+
+올린 파일은 **http://mirror.example:3300/** 에서 받을 수 있어요(Tailscale 연결된 기기에서만). 서버의 Caddy 컨테이너가 열어 주고, 설정은 서버의 `~/t3-theme-studio/compose.yml`에 있어요(그 폴더에서 `docker compose up -d`). 빌드에는 이미 업데이트 주소가 들어 있어서(`package.json`의 `build.publish`), 나중에 앱 자동 업데이트를 붙여도 서버는 손댈 필요가 없어요.

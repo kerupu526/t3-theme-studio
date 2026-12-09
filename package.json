@@ -172,7 +172,8 @@
     "test": "node test/roundtrip.js",
     "dist": "electron-builder --win --publish never",
     "dist:dir": "electron-builder --win --dir --publish never",
-    "vsix": "npx --yes @vscode/vsce package"
+    "vsix": "npx --yes @vscode/vsce package",
+    "release": "node tools/release.js"
   },
   "author": "kerupu526",
   "build": {
@@ -226,11 +227,8 @@
     },
     "publish": [
       {
-        "provider": "github",
-        "owner": "kerupu526",
-        "repo": "t3-theme-studio",
-        "private": true,
-        "releaseType": "release"
+        "provider": "generic",
+        "url": "http://mirror.example:3300/"
       }
     ]
   },

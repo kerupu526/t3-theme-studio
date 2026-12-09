@@ -12,3 +12,4 @@ dist/**
 .github/**
 .gitignore
 .gitattributes
+README.en.md
