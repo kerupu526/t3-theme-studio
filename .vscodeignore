@@ -1,0 +1,14 @@
+test/**
+*.vsix
+lib/preview.js.bak
+node_modules/**
+app/**
+tools/**
+media/icon.ico
+media/icon.svg
+*.t3theme.css
+assets/**
+dist/**
+.github/**
+.gitignore
+.gitattributes

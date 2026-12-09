@@ -1,0 +1,1619 @@
+/* T3 Theme Studio — Figma-style designer (runs in a VS Code webview or a browser window).
+ * Icons: Tabler Icons (MIT). Interaction patterns follow Radix primitives (tree, tabs, radio group,
+ * dropdown menu, popover, tooltip), the budget block follows Tremor's CategoryBar/BarList. */
+(() => {
+  "use strict";
+  const CFG = window.__T3_CFG__;
+  const DATA = CFG.data;
+  const M = window.T3Model;
+  const ICONS = window.T3Icons || {};
+  const W = 1100, H = 720;
+  const MIN_K = 0.05, MAX_K = 8;
+  // desktop app (Electron): the top bar doubles as the window title bar
+  const QS = new URLSearchParams(location.search);
+  const SHELL = CFG.mode === "http" ? QS.get("shell") : null;
+  if (SHELL) document.documentElement.classList.add("shell-app", "shell-" + SHELL);
+  // a tab inside the app's tab strip (lib/hub.js): the strip is the title bar, the tab bar tells it our name/state
+  const EMBED = CFG.mode === "http" && QS.get("embed") === "1" && window.parent !== window;
+  if (EMBED) document.documentElement.classList.add("embedded");
+  const STATE_KEY = "t3ts" + (QS.get("k") ? ":" + QS.get("k") : "");
+
+  // ================================================================ bridge
+  const listeners = [];
+  const emit = (m) => listeners.forEach((f) => f(m));
+  let reqSeq = 0;
+  const pending = new Map();
+  const bridge = CFG.mode === "vscode" ? vscodeBridge() : httpBridge();
+  function vscodeBridge() {
+    const api = acquireVsCodeApi();
+    window.addEventListener("message", (e) => emit(e.data));
+    return { send: (m) => api.postMessage(m), getState: () => api.getState() || {}, setState: (s) => api.setState(s) };
+  }
+  function httpBridge() {
+    const HD = { "Content-Type": "application/json", "X-Token": CFG.token };
+    const call = async (method, url, body) => {
+      const r = await fetch(url, { method, headers: HD, body: body ? JSON.stringify(body) : undefined });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || r.statusText);
+      return j;
+    };
+    const es = new EventSource(`api/events?t=${encodeURIComponent(CFG.token)}`);
+    es.onmessage = (e) => { try { emit(JSON.parse(e.data)); } catch {} };
+    const routes = {
+      ready: () => call("GET", "api/state"),
+      update: (m) => call("POST", "api/update", { model: m.model }),
+      addAsset: (m) => call("POST", "api/asset", m),
+      deleteAsset: (m) => call("POST", "api/asset-delete", m),
+      setBackground: (m) => call("POST", "api/bg", m),
+      removeBackground: () => call("POST", "api/bg-delete", {}),
+      apply: () => call("POST", "api/apply", {}),
+      active: () => call("POST", "api/active", {}),
+      undo: () => call("POST", "api/undo", {}),
+      redo: () => call("POST", "api/redo", {}),
+      openText: async () => ({ type: "toast", text: "독립 창에서는 .t3theme.css 파일을 아무 에디터로 열어 고치면 여기에도 바로 반영돼요" }),
+    };
+    return {
+      send: (m) => {
+        const f = routes[m.type];
+        if (!f) return;
+        f(m).then((res) => { if (res && res.type) emit({ ...res, reqId: m.reqId }); })
+          .catch((e) => emit({ type: "toast", kind: "err", text: e.message, reqId: m.reqId }));
+      },
+      getState: () => { try { return JSON.parse(localStorage.getItem(STATE_KEY) || localStorage.getItem("t3ts") || "{}"); } catch { return {}; } },
+      setState: (s) => { try { localStorage.setItem(STATE_KEY, JSON.stringify(s)); } catch {} },
+    };
+  }
+  function request(msg) {
+    return new Promise((resolve) => { const id = ++reqSeq; pending.set(id, resolve); bridge.send({ ...msg, reqId: id }); });
+  }
+
+  // ================================================================ state
+  const saved = bridge.getState();
+  const S = {
+    model: null, assets: [], built: null, bgUrl: null, assetBase: CFG.assetBase || "", fileName: "",
+    sel: saved.sel || null, selMode: saved.selMode || "all", preview: saved.preview || null,
+    leftTab: saved.leftTab || "layers", rightTab: saved.rightTab || "design",
+    drawerTab: saved.drawerTab || "raw", drawerOpen: saved.drawerOpen === true,
+    collapsed: new Set(saved.collapsed || []), roleOpen: new Set(saved.roleOpen || ["기본 (Foundation)"]),
+    advOpen: !!saved.advOpen, showAbsent: !!saved.showAbsent, tool: "move", layerFilter: "", roleFilter: "", active: undefined,
+    status: { kind: "busy", text: "불러오는 중" },
+  };
+  const persist = () => bridge.setState({
+    sel: S.sel, selMode: S.selMode, preview: S.preview, leftTab: S.leftTab, rightTab: S.rightTab, drawerTab: S.drawerTab,
+    drawerOpen: S.drawerOpen, collapsed: [...S.collapsed], roleOpen: [...S.roleOpen], advOpen: S.advOpen, showAbsent: S.showAbsent,
+  });
+  const mode = () => S.preview || S.model.meta.appearance;
+  const modeName = (m) => (m === "dark" ? "다크" : "라이트");
+
+  // ================================================================ targets
+  const GROUPS = [
+    ["레이아웃", "layout", ["body", '[data-slot="sidebar"]', '[data-slot="sidebar-inner"]', "[data-chat-header]", '[data-workspace-area="conversation"]', ".messages-timeline-scroll", "[data-thread-terminal-drawer]", "[data-settings-page-scroll]"]],
+    ["사이드바", "layout-sidebar", ["[data-thread-item]", '[data-slot="project-monogram"]']],
+    ["채팅", "message-circle", ["[data-timeline-row-kind]", '[data-message-role="user"]', "[data-user-message-bubble]", '[data-message-role="assistant"]', ".chat-markdown", ".chat-markdown-codeblock", "[data-thread-details-card]"]],
+    ["입력창", "keyboard", ["[data-chat-composer-form]", '[data-slot="composer-host"]', ".composer-tiptap"]],
+    ["컴포넌트", "components", ['[data-slot="button"]', '[data-slot="input"]', '[data-slot="switch"]', '[data-slot="select-trigger"]', '[data-slot="dialog-popup"]', '[data-slot="popover-popup"]', '[data-slot="menu-popup"]', '[data-slot="tooltip-popup"]']],
+    ["스크롤바와 아이콘", "icons", ['[data-slot="scroll-area-scrollbar"]', '[data-slot="scroll-area-thumb"]', "svg.lucide", "::-webkit-scrollbar", "::-webkit-scrollbar-thumb"]],
+  ];
+  const LABEL = Object.fromEntries(DATA.SELECTORS.map(([s, l]) => [s, l]));
+  LABEL.body = "앱 전체 (글꼴, 기본 글자색)";
+  const PICKABLE = GROUPS.flatMap(([, , s]) => s).filter((s) => s !== "body" && !s.startsWith("::"));
+  const CHAT_BG = '[data-workspace-area="conversation"]';
+  const RELATED = {
+    body: ["canvas", "text", "accent"], '[data-slot="sidebar"]': ["sidebar", "sidebarForeground", "sidebarBorder", "sidebarMutedForeground"],
+    '[data-slot="sidebar-inner"]': ["sidebar", "sidebarControlSurface"], "[data-thread-item]": ["sidebarForeground", "sidebarRowHover", "sidebarRowSelected", "sidebarRowActive"],
+    '[data-slot="project-monogram"]': ["accent", "accentForeground"], "[data-chat-header]": ["toolbar", "toolbarForeground", "toolbarBorder"],
+    [CHAT_BG]: ["canvas", "text"], "[data-user-message-bubble]": ["messageSurface", "messageForeground"],
+    ".chat-markdown": ["text", "accent"], ".chat-markdown-codeblock": ["codeBackground", "codeForeground", "border"],
+    "[data-thread-details-card]": ["surface", "border"], '[data-slot="composer-host"]': ["surfaceRaised", "input", "placeholder", "messageAction"],
+    ".composer-tiptap": ["placeholder", "text"], "[data-thread-terminal-drawer]": ["terminalBackground", "terminalForeground", "terminalCursor", "terminalSelection"],
+    '[data-slot="button"]': ["secondary", "secondaryForeground", "border"], '[data-slot="input"]': ["input", "text"],
+    '[data-slot="switch"]': ["accent", "accentForeground"], '[data-slot="popover-popup"]': ["surfaceOverlay", "border", "accentSurface"],
+    '[data-slot="menu-popup"]': ["surfaceOverlay", "border", "accentSurface"], '[data-slot="tooltip-popup"]': ["text", "canvas"],
+    '[data-slot="dialog-popup"]': ["surfaceOverlay", "border"], "svg.lucide": ["iconMuted"],
+  };
+  const QUICK_ROLES = ["accent", "canvas", "surface", "sidebar", "messageSurface", "codeBackground", "text", "border"];
+
+  // ================================================================ dom helpers
+  const $ = (s, r = document) => r.querySelector(s);
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "style" && typeof v === "object") { for (const [sk, sv] of Object.entries(v)) { if (sk.startsWith("--")) el.style.setProperty(sk, sv); else el.style[sk] = sv; } }
+      else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+      else if (k === "value") el.value = v;
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : document.createTextNode(String(k)));
+    return el;
+  }
+  function ic(name, size = 16) {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: "ic" })) s.setAttribute(k, v);
+    s.innerHTML = ICONS[name] || "";
+    return s;
+  }
+  function iconBtn(icon, label, onclick, o = {}) {
+    return h("button", { type: "button", class: "iconbtn" + (o.cls ? " " + o.cls : ""), "aria-label": label, "data-tip": label, "data-kbd": o.kbd, "aria-pressed": o.pressed == null ? null : String(o.pressed), "data-fk": o.fk, disabled: o.disabled, onclick }, ic(icon, o.size || 16));
+  }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const kb = (n) => (n < 1024 ? `${n}B` : n < 1048576 ? `${(n / 1024).toFixed(1)}KB` : `${(n / 1048576).toFixed(1)}MB`);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const isTyping = (t) => t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+
+  /** Re-render while keeping keyboard focus on the element with the same data-fk. */
+  function keepFocus(fn) {
+    const fk = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.fk;
+    fn();
+    if (fk) { const el = document.querySelector(`[data-fk="${CSS.escape(fk)}"]`); if (el) el.focus({ preventScroll: false }); }
+  }
+
+  // ---------------------------------------------------------------- roving focus (radix-style)
+  function roving(container, itemSel, o = {}) {
+    container.addEventListener("keydown", (e) => {
+      const items = [...container.querySelectorAll(itemSel)].filter((x) => !x.disabled);
+      const i = items.indexOf(document.activeElement);
+      if (i < 0) return;
+      const keys = o.vertical ? { ArrowDown: 1, ArrowUp: -1 } : { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 };
+      let j = null;
+      if (e.key in keys) j = (i + keys[e.key] + items.length) % items.length;
+      else if (e.key === "Home") j = 0;
+      else if (e.key === "End") j = items.length - 1;
+      if (j == null) return;
+      e.preventDefault();
+      items[j].focus();
+      if (o.onMove) o.onMove(items[j]);
+    });
+  }
+  function tabs(name, items, current, onChange, o = {}) {
+    const tl = h("div", { class: "tabs", role: "tablist", "aria-label": o.label || name });
+    for (const [id, label, extra] of items) {
+      tl.append(h("button", {
+        type: "button", class: "tab", role: "tab", id: `tab-${name}-${id}`, "aria-selected": String(id === current), "aria-controls": `panel-${name}`,
+        tabindex: id === current ? "0" : "-1", "data-fk": `tab-${name}-${id}`, onclick: () => { if (id !== current) keepFocus(() => onChange(id)); },
+      }, label, extra || null));
+    }
+    roving(tl, "[role=tab]", { onMove: (el) => el.click() });
+    return tl;
+  }
+  function radios(label, opts, current, onChange, o = {}) {
+    const g = h("div", { class: "seg" + (o.full ? " full" : ""), role: "radiogroup", "aria-label": label });
+    for (const [v, l, icon, extra] of opts) {
+      g.append(h("button", {
+        type: "button", role: "radio", "aria-checked": String(v === current), tabindex: v === current ? "0" : "-1",
+        "data-fk": `radio-${label}-${v}`, "aria-label": o.iconOnly ? l : null, "data-tip": o.iconOnly ? l : null,
+        onclick: () => { if (v !== current) keepFocus(() => onChange(v)); },
+      }, icon ? ic(icon, 14) : null, o.iconOnly ? null : l, extra || null));
+    }
+    roving(g, "[role=radio]", { onMove: (el) => el.click() });
+    return g;
+  }
+
+  // ---------------------------------------------------------------- tooltip (delay, skip-delay, Esc)
+  const tipEl = h("div", { class: "tip", role: "tooltip", hidden: true });
+  let tipTimer = null, tipTarget = null, tipLast = 0;
+  function showTip(t) {
+    if (!t.isConnected) return;
+    tipTarget = t;
+    tipEl.textContent = t.dataset.tip;
+    if (t.dataset.kbd) tipEl.append(h("kbd", {}, t.dataset.kbd));
+    tipEl.hidden = false;
+    const r = t.getBoundingClientRect(), tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+    let top = r.bottom + 6;
+    if (top + th > innerHeight - 4) top = r.top - th - 6;
+    tipEl.style.left = clamp(r.left + r.width / 2 - tw / 2, 4, innerWidth - tw - 4) + "px";
+    tipEl.style.top = top + "px";
+  }
+  function hideTip() { clearTimeout(tipTimer); if (!tipEl.hidden) tipLast = Date.now(); tipEl.hidden = true; tipTarget = null; }
+  document.addEventListener("pointerover", (e) => {
+    const t = e.target.closest && e.target.closest("[data-tip]");
+    if (t === tipTarget) return;
+    hideTip();
+    if (t) { tipTarget = t; tipTimer = setTimeout(() => showTip(t), Date.now() - tipLast < 500 ? 0 : 600); }
+  });
+  document.addEventListener("focusin", (e) => { const t = e.target.closest && e.target.closest("[data-tip]"); hideTip(); if (t && t.matches(":focus-visible")) showTip(t); });
+  document.addEventListener("focusout", hideTip);
+  document.addEventListener("pointerdown", hideTip, true);
+
+  // ---------------------------------------------------------------- toasts + live region
+  const toastsEl = h("div", { class: "toasts", role: "status", "aria-live": "polite" });
+  const liveEl = h("div", { class: "sr-only", role: "status", "aria-live": "polite" });
+  function toast(text, kind) {
+    const t = h("div", { class: "toast" + (kind === "err" ? " err" : ""), role: kind === "err" ? "alert" : null }, ic(kind === "err" ? "alert-circle" : "circle-check", 16), text);
+    toastsEl.append(t);
+    while (toastsEl.children.length > 3) toastsEl.firstChild.remove();
+    setTimeout(() => t.remove(), kind === "err" ? 6000 : 3200);
+  }
+
+  // ---------------------------------------------------------------- colors
+  const cctx = document.createElement("canvas").getContext("2d");
+  function parseColor(v) {
+    if (!v || /var\(|gradient|url\(/.test(v)) return null;
+    cctx.fillStyle = "#010203"; cctx.fillStyle = v;
+    const out = cctx.fillStyle;
+    if (out === "#010203" && !/^#?010203$/i.test(String(v).trim())) return null;
+    if (out.startsWith("#")) return { hex: out, a: 1 };
+    const m = out.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return null;
+    return { hex: "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join(""), a: m[4] == null ? 1 : +m[4] };
+  }
+  const withAlpha = (hex, a) => (a >= 1 ? hex : hex + Math.round(clamp(a, 0, 1) * 255).toString(16).padStart(2, "0"));
+  // what T3 Code will show: every role is written out (missing → stock); a mode with no colors of its own
+  // isn't written at all, and then T3 Code keeps using the theme's main palette
+  const palette = () => {
+    const m = mode(), own = S.model.colors[m] || {}, main = S.model.meta.appearance;
+    if (m !== main && !Object.keys(own).length) return { ...DATA.STOCK[main], ...(S.model.colors[main] || {}) };
+    return { ...DATA.STOCK[m], ...own };
+  };
+  /** CSS value as it should look inside the designer page (resolve ./assets and the theme bg variable). */
+  function previewCss(v) {
+    return String(v || "").replace(/url\((["']?)\.\/assets\//g, (_, q) => `url(${q}${S.assetBase}assets/`)
+      .replace(/var\(--theme-background-image\)/g, S.bgUrl ? `url("${S.bgUrl}")` : "none");
+  }
+
+  // ================================================================ model ops
+  function rule(sel = S.sel, m = S.selMode, create) {
+    let r = S.model.rules.find((x) => x.sel === sel && x.mode === m);
+    if (!r && create) { r = { sel, mode: m, props: [] }; S.model.rules.push(r); }
+    return r;
+  }
+  function getPropOn(sel, m, p) { const r = rule(sel, m); const e = r && r.props.find((x) => x[0] === p); return e ? e[1] : ""; }
+  function setPropOn(sel, m, p, v, commit) {
+    const r = rule(sel, m, true);
+    const i = r.props.findIndex((x) => x[0] === p);
+    v = v == null ? "" : String(v).trim();
+    if (!v) { if (i >= 0) r.props.splice(i, 1); } else if (i >= 0) r.props[i][1] = v; else r.props.push([p, v]);
+    if (!r.props.length) S.model.rules.splice(S.model.rules.indexOf(r), 1);
+    changed(commit);
+  }
+  const getProp = (p) => getPropOn(S.sel, S.selMode, p);
+  const setProp = (p, v, commit) => setPropOn(S.sel, S.selMode, p, v, commit);
+  function setRole(m, role, v, commit) {
+    if (v) S.model.colors[m][role] = v; else delete S.model.colors[m][role];
+    changed(commit);
+  }
+
+  // ================================================================ sync
+  let sendTimer = null, dirty = false;
+  function changed(commit) {
+    dirty = true;
+    renderFrameCss();
+    if (S.leftTab === "layers") renderLeftBody();
+    if (S.drawerTab === "out" && S.drawerOpen) renderDrawer();
+    setStatus("busy", "반영 중");
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(flush, commit ? 30 : 220);
+  }
+  function flush() {
+    clearTimeout(sendTimer);
+    if (!dirty) return;
+    dirty = false;
+    bridge.send({ type: "update", model: S.model });
+  }
+  function setStatus(kind, text) {
+    S.status = { kind, text };
+    const el = $("#status");
+    if (el) { el.className = "status " + kind; el.lastChild.textContent = text; }
+    if (kind !== "busy") liveEl.textContent = text;
+    notifyShell();
+  }
+  /** Tell the app's tab strip what this tab shows (name, colors, live/error state). */
+  let lastNote = "";
+  function notifyShell() {
+    if (!EMBED || !S.model) return;
+    const m = S.model.meta, pal = { ...DATA.STOCK[m.appearance], ...(S.model.colors[m.appearance] || {}) };
+    const note = { source: "t3-theme-studio", type: "tab", name: m.name || m.id || "이름 없는 테마", id: m.id, file: S.fileName,
+      live: isLive(), status: S.status.kind, canvas: pal.canvas, accent: pal.accent };
+    const key = JSON.stringify(note);
+    if (key === lastNote) return;
+    lastNote = key;
+    try { window.parent.postMessage(note, location.origin); } catch {}
+  }
+  if (EMBED) window.__t3studio = { flush: () => { const was = dirty; flush(); return was; } };
+  function applyBuilt(b) {
+    if (!b) return;
+    S.built = b;
+    const errs = (b.diagnostics || []).filter((d) => d.severity === "error");
+    if (errs.length) setStatus("err", `오류 ${errs.length}개, 반영 안 됨`);
+    else if (!dirty) setStatus("ok", /liveSync/.test(b.message || "") ? "저장하면 반영" : "T3 Code와 동기화됨");
+    if (S.leftTab === "assets") renderLeftBody();
+    if (S.drawerTab === "problems" && S.drawerOpen) renderDrawer();
+    renderDrawerTabs();
+  }
+
+  listeners.push((m) => {
+    if (m.reqId && pending.has(m.reqId)) { pending.get(m.reqId)(m); pending.delete(m.reqId); }
+    switch (m.type) {
+      case "init":
+        S.model = m.model; S.assets = m.assets || []; S.bgUrl = m.bgUrl || null; S.assetBase = m.assetBase || S.assetBase; S.fileName = m.fileName || ""; S.t3CssUrl = m.t3CssUrl || null; S.t3CssText = m.t3CssText || null; S.t3Prefs = m.t3Prefs || null;
+        if (!S.preview) S.preview = S.model.meta.appearance;
+        if ("active" in m) S.active = m.active;
+        mountCanvas(); renderAll(); applyBuilt(m.built);
+        if (!("active" in m) || m.active === undefined) bridge.send({ type: "active" });
+        break;
+      case "active":
+        S.active = m.active || null; renderTop(); renderBanner();
+        if (m.t3Prefs && JSON.stringify(m.t3Prefs) !== JSON.stringify(S.t3Prefs)) { S.t3Prefs = m.t3Prefs; applyT3Prefs(); requestAnimationFrame(drawOverlays); }
+        break;
+      case "model":
+        if (dirty) return;
+        S.model = m.model;
+        if (m.assets) S.assets = m.assets;
+        closePop();
+        renderFrameCss(); renderAll(); applyBuilt(m.built);
+        break;
+      case "built": applyBuilt(m); break;
+      case "assets":
+        S.assets = m.assets || [];
+        renderLeftBody(); renderFrameCss(); if (m.built) applyBuilt(m.built);
+        break;
+      case "bg": S.bgUrl = m.bgUrl || null; renderFrameCss(); renderLeftBody(); break;
+      case "toast": toast(m.text, m.kind); break;
+    }
+  });
+
+  // ================================================================ canvas (infinite, Figma-style)
+  const cam = { x: 0, y: 0, k: 1, auto: true };
+  let viewport, stage, frame, frameShadow, overlays, catcher, fdoc = null, hoverEl = null, hoverSel = null, dropEl = null, pan = null;
+
+  function mountCanvas() {
+    const host = $("#canvasHost");
+    host.innerHTML = "";
+    frame = h("iframe", { class: "frame", title: "T3 Code 미리보기", width: W, height: H });
+    stage = h("div", { class: "stage" }, frame);
+    // the drop shadow lives outside the scaled stage: inside it, its blur would grow with the zoom and get re-rastered
+    frameShadow = h("div", { class: "frame-shadow", "aria-hidden": "true" });
+    overlays = h("div", { class: "overlays" });
+    catcher = h("div", { class: "catcher", "aria-hidden": "true" });
+    viewport = h("div", { class: "viewport", id: "viewport", role: "region", "aria-label": "캔버스. Ctrl+휠로 확대, Space+드래그로 이동" }, frameShadow, stage, overlays, catcher, h("div", { id: "banner" }), h("div", { id: "toolbar" }));
+    host.append(viewport);
+    const real = !!((S.t3CssUrl || S.t3CssText) && CFG.t3Preview);
+    S.realPreview = real;
+    if (real) {
+      // T3 Code's own stylesheet (read from the local install) + a snapshot of its real markup
+      const P = CFG.t3Preview;
+      const attrs = Object.entries(P.htmlAttrs || {}).map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
+      const styleTag = (s) => `<style>${s.replace(/<\/style/gi, "<\\/style")}</style>`;
+      const t3css = S.t3CssText ? styleTag(S.t3CssText) : `<link rel="stylesheet" href="${esc(S.t3CssUrl)}">`;
+      // index.html's own <style> sits before the app stylesheet (whose body{font-family:var(--font-sans)} must
+      // win, or a custom interface font never shows); styles the app injects at runtime come after it
+      const boot = (s) => /^html,body,#root\{/.test(s);
+      const before = (P.styles || []).filter(boot).map(styleTag).join("");
+      const inline = (P.styles || []).filter((s) => !boot(s)).map(styleTag).join("");
+      frame.srcdoc = `<!doctype html><html class="dark" data-theme-id="t3-theme-studio-preview"${attrs}><head><meta charset="utf-8"><base href="${esc(S.assetBase)}">${before}${t3css}${inline}<style id="preview-fix">html,body{overflow:hidden}</style><style id="vars"></style><style id="user"></style></head><body>${P.body}</body></html>`;
+    } else {
+      const [css, body] = CFG.mockHtml.split("<!--BODY-->");
+      frame.srcdoc = `<!doctype html><html class="dark"><head><meta charset="utf-8"><base href="${esc(S.assetBase)}">${css}<style id="vars"></style><style id="user"></style></head><body>${body}</body></html>`;
+    }
+    frame.addEventListener("load", () => { fdoc = frame.contentDocument; applyT3Prefs(); wireFrame(); renderFrameCss(); fit(); renderLeftBody(); });
+
+    viewport.addEventListener("wheel", (e) => { const r = viewport.getBoundingClientRect(); onWheel(e, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    catcher.addEventListener("pointerdown", (e) => { if (e.button === 0 || e.button === 1) { catcher.setPointerCapture(e.pointerId); startPan(e); } });
+    catcher.addEventListener("pointermove", (e) => movePan(e));
+    catcher.addEventListener("pointerup", endPan);
+    viewport.addEventListener("pointerdown", (e) => {
+      if (e.button === 1) { e.preventDefault(); viewport.setPointerCapture(e.pointerId); startPan(e); }
+      else if (e.button === 0 && e.target === viewport) select(null);
+    });
+    viewport.addEventListener("pointermove", (e) => movePan(e));
+    viewport.addEventListener("pointerup", endPan);
+    new ResizeObserver(() => { if (cam.auto) fit(); else drawOverlays(); }).observe(viewport);
+    renderToolbar();
+  }
+
+  // Camera writes are batched: input handlers only change `cam`, and the DOM is updated once per frame.
+  // While the camera moves the stage keeps will-change (Chromium scales the cached raster instead of
+  // re-rasterizing the whole T3 preview every frame); once it settles, dropping it re-rasters once, crisply.
+  let settleTimer = null, camRaf = 0, zoomAnim = null, lastFlush = 0;
+  function applyCam() { if (!camRaf) camRaf = requestAnimationFrame(flushCam); }
+  function flushCam(now) {
+    camRaf = 0;
+    if (zoomAnim) stepZoom(now);
+    lastFlush = now;
+    stage.classList.add("moving");
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => stage.classList.remove("moving"), 260);
+    stage.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`;
+    overlays.style.transform = `translate(${cam.x}px, ${cam.y}px)`;
+    frameShadow.style.transform = `translate(${cam.x}px, ${cam.y}px)`;
+    frameShadow.style.width = W * cam.k + "px";
+    frameShadow.style.height = H * cam.k + "px";
+    const z = $("#zoomval");
+    if (z) z.firstChild.textContent = Math.round(cam.k * 100) + "%";
+    placeOverlays();
+  }
+  function setZoom(k, x, y) {
+    const wx = (x - cam.x) / cam.k, wy = (y - cam.y) / cam.k;
+    cam.k = k; cam.x = x - wx * k; cam.y = y - wy * k; cam.auto = false;
+  }
+  /** Eases toward the wheel's target zoom (in log space, so in and out feel the same), about 100ms per notch. */
+  function stepZoom(now) {
+    const a = zoomAnim, dt = Math.min(64, Math.max(1, now - (lastFlush || now - 16)));
+    const lk = Math.log(cam.k), lt = Math.log(a.k);
+    const done = Math.abs(lt - lk) < 0.004;
+    setZoom(done ? a.k : Math.exp(lk + (lt - lk) * (1 - Math.pow(0.66, dt / 16.7))), a.x, a.y);
+    if (done) zoomAnim = null; else camRaf = requestAnimationFrame(flushCam);
+  }
+  function animateZoom(k, x, y) {
+    zoomAnim = { k: clamp(k, MIN_K, MAX_K), x, y };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setZoom(zoomAnim.k, x, y); zoomAnim = null; }
+    applyCam();
+  }
+  function fit() {
+    if (!viewport) return;
+    zoomAnim = null;
+    const vw = viewport.clientWidth, vh = viewport.clientHeight;
+    cam.k = clamp(Math.min((vw - 96) / W, (vh - 150) / H), MIN_K, 4);
+    cam.x = (vw - W * cam.k) / 2;
+    cam.y = Math.max(36, (vh - H * cam.k) / 2 - 18);
+    cam.auto = true;
+    applyCam();
+  }
+  function zoomAt(k, x, y) {
+    zoomAnim = null;
+    setZoom(clamp(k, MIN_K, MAX_K), x, y);
+    applyCam();
+  }
+  const zk = () => (zoomAnim ? zoomAnim.k : cam.k); // where the zoom is heading, so repeated +/- presses compound
+  const zoomCenter = (k) => animateZoom(k, viewport.clientWidth / 2, viewport.clientHeight / 2);
+  function zoomToSelection() {
+    const el = selElements()[0];
+    if (!el) return fit();
+    zoomAnim = null;
+    const r = el.getBoundingClientRect(), vw = viewport.clientWidth, vh = viewport.clientHeight;
+    cam.k = clamp(Math.min((vw - 160) / r.width, (vh - 200) / r.height), MIN_K, 4);
+    cam.x = vw / 2 - (r.left + r.width / 2) * cam.k;
+    cam.y = vh / 2 - (r.top + r.height / 2) * cam.k - 10;
+    cam.auto = false;
+    applyCam();
+  }
+  function onWheel(e, x, y) {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) {
+      const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      // a mouse wheel notch (big, discrete delta) eases to the next zoom; a trackpad pinch (many small deltas) follows directly
+      if (Math.abs(d) >= 50) animateZoom((zoomAnim ? zoomAnim.k : cam.k) * Math.pow(2, -d / 250), x, y);
+      else if (zoomAnim) { zoomAnim.k = clamp(zoomAnim.k * Math.pow(2, -d / 250), MIN_K, MAX_K); zoomAnim.x = x; zoomAnim.y = y; applyCam(); }
+      else zoomAt(cam.k * Math.pow(2, -d / 250), x, y);
+    } else {
+      zoomAnim = null;
+      const sw = e.shiftKey && !e.deltaX;
+      cam.x -= sw ? e.deltaY : e.deltaX;
+      cam.y -= sw ? 0 : e.deltaY;
+      cam.auto = false;
+      applyCam();
+    }
+  }
+  function startPan(e) { zoomAnim = null; pan = { sx: e.screenX, sy: e.screenY, x: cam.x, y: cam.y }; viewport.classList.add("panning"); hideTip(); }
+  function movePan(e) {
+    if (!pan) return;
+    cam.x = pan.x + (e.screenX - pan.sx); cam.y = pan.y + (e.screenY - pan.sy); cam.auto = false;
+    applyCam();
+  }
+  function endPan() { pan = null; if (viewport) viewport.classList.remove("panning"); }
+  function setTool(t) { S.tool = t; viewport.classList.toggle("tool-hand", t === "hand"); renderToolbar(); }
+
+  /** The user's T3 Code font settings on the preview's <html>, as T3 Code itself sets them. */
+  function applyT3Prefs() {
+    if (!fdoc || !S.realPreview || !S.t3Prefs) return;
+    const root = fdoc.documentElement, p = S.t3Prefs;
+    for (const [k, v] of Object.entries(p.style || {})) v ? root.style.setProperty(k, v) : root.style.removeProperty(k);
+    for (const [k, v] of Object.entries(p.attrs || {})) root.setAttribute(k, v);
+    try { // list markers line up with the interface font (T3 Code measures "0. " the same way)
+      const c = fdoc.createElement("canvas").getContext("2d");
+      c.font = `16px ${p.sans}`;
+      root.style.setProperty("--list-marker-sans", (c.measureText("0. ").width / 16).toFixed(3) + "em");
+    } catch {}
+  }
+  function renderFrameCss() {
+    if (!fdoc || !S.model) return;
+    const m = mode();
+    fdoc.documentElement.classList.toggle("dark", m === "dark");
+    fdoc.getElementById("vars").textContent = M.varsCss(palette(), DATA, S.bgUrl, S.realPreview);
+    fdoc.getElementById("user").textContent = M.designerCss(S.model) + "\n" + (S.model.raw || "");
+    bakeGrain();
+    requestAnimationFrame(drawOverlays);
+  }
+  /**
+   * T3 Code's film grain (--surface-grain) is an SVG feTurbulence tile. The GPU re-renders that filter at every
+   * new zoom level, which at 400-800% stalls the canvas for seconds. The preview swaps it for the same tile
+   * rendered once into a bitmap (supersampled), which scales for free and looks the same at normal zoom.
+   */
+  const grainCache = new Map();
+  let grainStyle = null;
+  async function bakeGrain() {
+    if (!fdoc) return;
+    const doc = fdoc;
+    if (!grainStyle || grainStyle.ownerDocument !== doc) {
+      grainStyle = doc.createElement("style");
+      grainStyle.id = "grain";
+      doc.head.append(grainStyle);
+    }
+    grainStyle.disabled = true; // read the grain the T3 + theme CSS asks for
+    const cs = doc.defaultView.getComputedStyle(doc.documentElement);
+    const src = cs.getPropertyValue("--surface-grain").trim();
+    const size = parseFloat(cs.getPropertyValue("--surface-grain-size")) || 256;
+    grainStyle.disabled = false;
+    // url("data:image/svg+xml,…") — the SVG itself uses single quotes, so match up to the closing outer quote
+    const m = /^url\(\s*(["']?)(data:image\/svg\+xml[\s\S]*?)\1\s*\)$/i.exec(src);
+    let svg = "";
+    try { svg = m ? decodeURIComponent(m[2].replace(/^data:image\/svg\+xml(;charset=[^,;]*)?,/i, "")) : ""; } catch {}
+    if (!/feTurbulence/i.test(svg)) { grainStyle.textContent = ""; return; }
+    const key = size + "|" + svg;
+    let url = grainCache.get(key);
+    if (!url) {
+      try {
+        const px = Math.round(size * Math.min(3, 2 * (window.devicePixelRatio || 1)));
+        const img = new Image();
+        img.src = "data:image/svg+xml," + encodeURIComponent(svg.replace(/<svg\b/i, `<svg width="${px}" height="${px}" preserveAspectRatio="none"`));
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = c.height = px;
+        c.getContext("2d").drawImage(img, 0, 0, px, px);
+        const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+        if (!blob) return;
+        url = URL.createObjectURL(blob);
+        grainCache.set(key, url);
+      } catch { return; } // keep T3's own SVG grain if the bitmap can't be made
+    }
+    if (doc === fdoc) grainStyle.textContent = `:root,html[data-theme-id]{--surface-grain:url("${url}")!important}`;
+  }
+  function findTarget(el) {
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      for (const s of PICKABLE) {
+        let hit = false;
+        try { hit = n.matches(s); } catch {}
+        if (!hit) continue;
+        // the real app renders user text with .chat-markdown too; a click on a bubble means the bubble
+        const bubble = s === ".chat-markdown" && n.closest("[data-user-message-bubble]");
+        if (bubble) return { sel: "[data-user-message-bubble]", el: bubble };
+        return { sel: s, el: n };
+      }
+    }
+    return { sel: "body", el: fdoc.body };
+  }
+  /** Pickable elements around the selected one, nearest parent first: [{ sel, el }]. */
+  function ancestry(sel) {
+    if (!fdoc || !sel || sel.startsWith("::")) return [];
+    const el = (selPicked && selPicked.isConnected && selPicked.matches(sel)) ? selPicked : selElements()[0];
+    const out = [];
+    if (!el || sel === "body") return out;
+    for (let n = el.parentElement; n && n !== fdoc.documentElement; n = n.parentElement) {
+      const t = findTarget(n);
+      if (t.el === n && t.sel !== sel && !out.some((x) => x.sel === t.sel)) out.push(t);
+    }
+    if (!out.some((x) => x.sel === "body")) out.push({ sel: "body", el: fdoc.body });
+    return out;
+  }
+  function selElements() {
+    if (!fdoc || !S.sel || S.sel.startsWith("::")) return [];
+    try { return [...fdoc.querySelectorAll(S.sel)]; } catch { return []; }
+  }
+  function wireFrame() {
+    const toView = (e) => ({ x: cam.x + e.clientX * cam.k, y: cam.y + e.clientY * cam.k });
+    fdoc.addEventListener("wheel", (e) => { const p = toView(e); onWheel(e, p.x, p.y); }, { passive: false });
+    fdoc.addEventListener("mousemove", (e) => {
+      if (pan) return movePan(e);
+      const t = findTarget(e.target);
+      if (t.el !== hoverEl) { hoverEl = t.el; hoverSel = t.sel; drawOverlays(); }
+    });
+    fdoc.addEventListener("mouseleave", () => { hoverEl = null; drawOverlays(); });
+    fdoc.addEventListener("mousedown", (e) => {
+      if (e.button === 1) { e.preventDefault(); startPan(e); return; }
+      if (e.target.closest("input,button,textarea")) e.preventDefault();
+    });
+    fdoc.addEventListener("mouseup", endPan);
+    window.addEventListener("mouseup", endPan);
+    window.addEventListener("mousemove", (e) => { if (pan) movePan(e); });
+    fdoc.addEventListener("click", (e) => { e.preventDefault(); if (S.tool === "move") { const t = findTarget(e.target); select(t.sel, t.el); } });
+    // double-click: go one level up from what's selected (Figma's "select parent")
+    fdoc.addEventListener("dblclick", (e) => { e.preventDefault(); if (S.tool !== "move") return; const up = ancestry(S.sel)[0]; if (up) select(up.sel, up.el); });
+    fdoc.addEventListener("submit", (e) => e.preventDefault(), true);
+    fdoc.addEventListener("scroll", () => drawOverlays(), true);
+    fdoc.addEventListener("keydown", onKey);
+    fdoc.addEventListener("keyup", onKeyUp);
+    fdoc.addEventListener("dragover", (e) => { e.preventDefault(); const t = findTarget(e.target); if (t.el !== dropEl) { dropEl = t.el; hoverSel = t.sel; drawOverlays(); } });
+    fdoc.addEventListener("dragleave", (e) => { if (!e.relatedTarget) { dropEl = null; drawOverlays(); } });
+    fdoc.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const files = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+      const t = findTarget(e.target);
+      dropEl = null; drawOverlays();
+      if (!files.length) return;
+      uploadFiles(files).then((names) => {
+        const img = names.find((n) => /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(n));
+        if (!img) return;
+        select(t.sel);
+        setProp("background", `url("./assets/${img}") center / cover no-repeat`, true);
+        renderRight();
+        toast(`${img}을(를) ${LABEL[t.sel] || t.sel} 배경으로 넣었어요`);
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- overlays
+  // Boxes keep their rect in preview coordinates, which a camera move doesn't change: panning and zooming
+  // only reposition them (placeOverlays) instead of re-measuring and rebuilding them every frame.
+  let ovBoxes = [];
+  function placeBox(d, r, k) {
+    d.style.left = r.left * k + "px"; d.style.top = r.top * k + "px";
+    d.style.width = r.width * k + "px"; d.style.height = r.height * k + "px";
+  }
+  function placeOverlays() { for (const b of ovBoxes) placeBox(b.d, b.r, cam.k); }
+  function box(el, cls) {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return null;
+    const d = h("div", { class: "ov " + cls });
+    placeBox(d, r, cam.k);
+    overlays.append(d);
+    const b = { d, r };
+    ovBoxes.push(b);
+    return b;
+  }
+  function drawOverlays() {
+    if (!overlays) return;
+    overlays.innerHTML = "";
+    ovBoxes = [];
+    const lbl = h("button", { type: "button", class: "flabel" + (!S.sel ? " sel" : ""), style: { left: "0px", top: "-4px" }, onclick: () => select(null) }, `T3 Code ${modeName(mode())}`);
+    overlays.append(lbl);
+    if (!fdoc) return;
+    if (dropEl) box(dropEl, "drop");
+    const els = selElements();
+    els.slice(0, 40).forEach((el, i) => {
+      const b = box(el, i === 0 ? "sel" : "sel2");
+      if (!b || i) return;
+      b.d.append(h("span", { class: "tag" }, `${LABEL[S.sel] || S.sel}${els.length > 1 ? `  ${els.length}개` : ""}`),
+        h("span", { class: "dims" }, `${Math.round(b.r.width)} × ${Math.round(b.r.height)}`),
+        ...["tl", "tr", "bl", "br"].map((c) => h("i", { class: "h " + c })));
+    });
+    if (hoverEl && hoverSel !== S.sel && !dropEl && S.tool === "move") {
+      const b = box(hoverEl, "hover");
+      if (b) b.d.append(h("span", { class: "tag" }, LABEL[hoverSel] || hoverSel));
+    }
+  }
+  function beam() {
+    if (!overlays || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const b = h("div", { class: "beam", style: { left: "-3px", top: "-3px", width: W * cam.k + 6 + "px", height: H * cam.k + 6 + "px" } });
+    overlays.append(b);
+    setTimeout(() => b.remove(), 1600);
+  }
+  let selPicked = null; // the exact element clicked (a selector can match many)
+  function select(sel, el) {
+    if (el !== undefined) selPicked = el;
+    if (sel === S.sel) return;
+    S.sel = sel;
+    if (sel) S.rightTab = "design";
+    persist(); closePop();
+    drawOverlays(); renderLeftBody(); renderRight();
+  }
+
+  // ---------------------------------------------------------------- floating toolbar + zoom menu
+  function renderToolbar() {
+    const t = $("#toolbar");
+    if (!t) return;
+    const bar = h("div", { class: "toolbar", role: "toolbar", "aria-label": "캔버스 도구" },
+      iconBtn("focus-2", "이동 및 선택", () => setTool("move"), { kbd: "V", pressed: S.tool === "move", fk: "tool-move" }),
+      iconBtn("hand-stop", "손 도구", () => setTool("hand"), { kbd: "H", pressed: S.tool === "hand", fk: "tool-hand" }),
+      h("span", { class: "sep" }),
+      radios("미리보기 모드", [["dark", "다크", "moon"], ["light", "라이트", "sun"]], mode(), setPreview, { iconOnly: true }),
+      h("span", { class: "sep" }),
+      iconBtn("minus", "축소", () => zoomCenter(zk() / 1.25), { kbd: "-" }),
+      h("button", { type: "button", class: "zoomval", id: "zoomval", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "확대 비율", onclick: (e) => openZoomMenu(e.currentTarget) },
+        Math.round(cam.k * 100) + "%", ic("chevron-down", 12)),
+      iconBtn("plus", "확대", () => zoomCenter(zk() * 1.25), { kbd: "+" }));
+    roving(bar, "button:not([role=radio]), [role=radio][tabindex='0']");
+    t.replaceWith(Object.assign(bar, { id: "toolbar" }));
+  }
+  let menuEl = null;
+  function closeMenu(refocus) { if (!menuEl) return; const a = menuEl._anchor; menuEl.remove(); menuEl = null; a.setAttribute("aria-expanded", "false"); if (refocus) a.focus(); }
+  function openZoomMenu(anchor) {
+    if (menuEl) return closeMenu(true);
+    const item = (label, kbd, fn) => h("button", { type: "button", role: "menuitem", tabindex: "-1", onclick: () => { closeMenu(true); fn(); } }, label, kbd ? h("kbd", {}, kbd) : null);
+    menuEl = h("div", { class: "menu", role: "menu", "aria-label": "확대 비율" },
+      item("확대", "+", () => zoomCenter(zk() * 1.25)), item("축소", "-", () => zoomCenter(zk() / 1.25)),
+      h("hr"), item("화면에 맞추기", "Shift+1", fit), item("선택한 요소로", "Shift+2", zoomToSelection),
+      h("hr"), item("50%", null, () => zoomCenter(0.5)), item("100%", "Shift+0", () => zoomCenter(1)), item("200%", null, () => zoomCenter(2)));
+    menuEl._anchor = anchor;
+    document.body.append(menuEl);
+    const r = anchor.getBoundingClientRect();
+    menuEl.style.left = clamp(r.left + r.width / 2 - menuEl.offsetWidth / 2, 8, innerWidth - menuEl.offsetWidth - 8) + "px";
+    menuEl.style.top = r.top - menuEl.offsetHeight - 8 + "px";
+    anchor.setAttribute("aria-expanded", "true");
+    roving(menuEl, "[role=menuitem]", { vertical: true });
+    menuEl.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); closeMenu(true); } });
+    menuEl.querySelector("[role=menuitem]").focus();
+    setTimeout(() => document.addEventListener("pointerdown", function out(e) { if (menuEl && !menuEl.contains(e.target)) { closeMenu(false); } document.removeEventListener("pointerdown", out, true); }, true));
+  }
+  function setPreview(m) { S.preview = m; persist(); renderFrameCss(); renderToolbar(); renderRight(); drawOverlays(); }
+
+  // ================================================================ top bar
+  let applyBusy = false;
+  function renderTop() {
+    const t = $("#top");
+    t.innerHTML = "";
+    const live = isLive();
+    const apply = live
+      ? h("button", { type: "button", class: "btn live", id: "applyBtn", "data-tip": "T3 Code가 지금 이 테마를 쓰고 있어요. 고치는 대로 앱이 바로 바뀌어요", onclick: () => doApply(apply) }, ic("circle-check", 16), "T3 Code에 실시간 반영 중")
+      : h("button", { type: "button", class: "btn primary", id: "applyBtn", "data-tip": "이 테마를 T3 Code의 현재 테마로 바꿔요. 그다음부터는 고치는 대로 바로 반영돼요", onclick: () => doApply(apply) }, ic("rocket", 16), "T3 Code에 적용");
+    t.append(...[
+      Object.assign(h("div", { class: "logo", "aria-hidden": "true" }), { innerHTML: CFG.logoSvg || "" }),
+      h("div", { class: "doc" }, h("b", {}, S.model.meta.name || S.model.meta.id || "이름 없는 테마"), h("span", {}, S.model.meta.id ? `${S.model.meta.id}.json` : "id를 정해 주세요")),
+      h("div", { class: "spacer" }),
+      iconBtn("arrow-back-up", "실행 취소", () => { flush(); bridge.send({ type: "undo" }); }, { kbd: "Ctrl+Z" }),
+      iconBtn("arrow-forward-up", "다시 실행", () => { flush(); bridge.send({ type: "redo" }); }, { kbd: "Ctrl+Shift+Z" }),
+      h("button", { type: "button", id: "status", class: "status " + S.status.kind, "data-tip": "문제 목록 열기", onclick: () => { S.drawerTab = "problems"; S.drawerOpen = true; persist(); renderDrawerTabs(); renderDrawer(); } },
+        h("i", { "aria-hidden": "true" }), h("span", {}, S.status.text)),
+      CFG.mode === "vscode" ? h("button", { type: "button", class: "btn ghost", "data-tip": "같은 파일을 코드 에디터로 열어요", onclick: () => bridge.send({ type: "openText" }) }, ic("code", 16), "코드") : null,
+      apply].filter(Boolean));
+    renderBanner();
+    notifyShell();
+  }
+  async function doApply(btn) {
+    if (applyBusy) return;
+    applyBusy = true; flush();
+    btn.disabled = true;
+    const res = await request({ type: "apply" });
+    btn.disabled = false; applyBusy = false;
+    if (res && res.type === "toast" && res.kind !== "err") {
+      S.active = S.model.meta.id;
+      beam();
+      renderTop(); renderBanner();
+    }
+  }
+  const isLive = () => !!(S.model && S.active && S.active === S.model.meta.id);
+
+  // "your edits aren't visible in T3 Code yet" — the most common confusion
+  let bannerDismissed = false;
+  function renderBanner() {
+    const host = $("#banner");
+    if (!host) return;
+    host.innerHTML = "";
+    if (bannerDismissed || S.active === undefined || isLive() || !S.model) return;
+    const msg = S.active
+      ? h("span", {}, "지금 T3 Code는 ", h("b", {}, S.active), " 테마를 쓰고 있어서, 여기서 고친 게 앱에는 안 보여요.")
+      : h("span", {}, "이 테마를 T3 Code에 적용하면 고치는 대로 앱에 바로 보여요.");
+    host.append(h("div", { class: "banner", role: "status" }, ic("alert-circle", 16), msg,
+      h("button", { type: "button", class: "btn primary small", onclick: (e) => doApply(e.currentTarget) }, ic("rocket", 14), "이 테마 적용"),
+      iconBtn("x", "닫기", () => { bannerDismissed = true; renderBanner(); }, { size: 14 })));
+  }
+
+  // ================================================================ left panel
+  function renderLeft() {
+    const l = $("#left");
+    l.innerHTML = "";
+    l.append(tabs("left", [["layers", "레이어"], ["assets", "에셋", S.assets.length ? h("span", { class: "count" }, S.assets.length) : null]], S.leftTab, (v) => { S.leftTab = v; persist(); renderLeft(); }),
+      h("div", { class: "scroll", id: "panel-left", role: "tabpanel", "aria-labelledby": `tab-left-${S.leftTab}` }));
+    renderLeftBody();
+  }
+  function renderLeftBody() {
+    const p = $("#panel-left");
+    if (!p || !S.model) return;
+    keepFocus(() => { const top = p.scrollTop; p.innerHTML = ""; S.leftTab === "layers" ? renderLayers(p) : renderAssets(p); p.scrollTop = top; });
+  }
+
+  // ---------------------------------------------------------------- layers tree
+  function renderLayers(p) {
+    const q = S.layerFilter.trim().toLowerCase();
+    const search = h("input", { type: "search", placeholder: "레이어 찾기", "aria-label": "레이어 찾기", value: S.layerFilter, "data-fk": "layer-search" });
+    search.addEventListener("input", () => { S.layerFilter = search.value; renderLeftBody(); });
+    search.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); const f = p.querySelector("[role=treeitem]"); if (f) f.focus(); } });
+    p.append(h("label", { class: "search" }, ic("search", 14), search));
+
+    const tree = h("div", { class: "tree", role: "tree", "aria-label": "레이어" });
+    const items = [];
+    const styled = (s) => S.model.rules.some((r) => r.sel === s && r.props.length);
+    let hiddenCount = 0;
+    items.push({ key: "__theme", level: 1, label: "테마 (색, 프리셋)", icon: "palette", sel: null });
+    for (const [g, icon, sels] of GROUPS) {
+      const kids = sels.filter((s) => !q || s.toLowerCase().includes(q) || (LABEL[s] || "").toLowerCase().includes(q));
+      if (q && !kids.length && !g.includes(q)) continue;
+      const open = q ? true : !S.collapsed.has(g);
+      items.push({ key: "g:" + g, level: 1, label: g, icon, group: g, open });
+      if (!open) continue;
+      for (const s of (q ? kids : sels)) {
+        let absent = false;
+        if (fdoc && s !== "body" && !s.startsWith("::")) { try { absent = !fdoc.querySelector(s); } catch {} }
+        // elements the preview doesn't show only clutter the list; keep them when styled or searched for
+        if (absent && !q && !S.showAbsent && !styled(s) && s !== S.sel) { hiddenCount++; continue; }
+        items.push({ key: "s:" + s, level: 2, label: LABEL[s] || s, icon: s === "body" ? "typography" : "box", sel: s, absent, styled: styled(s), parent: "g:" + g });
+      }
+    }
+    const current = S.sel ? "s:" + S.sel : "__theme";
+    const focusKey = items.some((i) => i.key === current) ? current : items[0].key;
+    for (const it of items) {
+      const isSel = it.key === current;
+      const el = h("div", {
+        class: `ti${it.group ? " group" : ""}${it.absent ? " absent" : ""}`, role: "treeitem", "aria-level": it.level,
+        "aria-selected": it.group ? null : String(isSel), "aria-expanded": it.group ? String(it.open) : null,
+        tabindex: it.key === focusKey ? "0" : "-1", "data-fk": "tree-" + it.key, "data-key": it.key, style: { "--depth": it.level - 1 },
+        "data-tip": it.absent ? "미리보기에는 없지만 실제 앱에는 적용돼요" : null,
+      },
+      h("span", { class: "tw" }, it.group ? ic(it.open ? "chevron-down" : "chevron-right", 12) : ic(it.icon, 14)),
+      it.group ? ic(it.icon, 14) : null,
+      h("span", { class: "nm" }, it.label),
+      it.meta ? h("span", { class: "muted" }, it.meta) : null,
+      it.styled ? h("span", { class: "dot", "aria-label": "스타일 있음", role: "img" }) : null);
+      el._item = it;
+      el.addEventListener("click", () => activate(it));
+      tree.append(el);
+    }
+    function activate(it) {
+      if (it.group) { it.open ? S.collapsed.add(it.group) : S.collapsed.delete(it.group); persist(); renderLeftBody(); }
+      else select(it.sel, null);
+    }
+    tree.addEventListener("keydown", (e) => {
+      const all = [...tree.querySelectorAll("[role=treeitem]")];
+      const i = all.indexOf(document.activeElement);
+      if (i < 0) return;
+      const it = all[i]._item;
+      const go = (el) => { if (el) { e.preventDefault(); all.forEach((x) => x.setAttribute("tabindex", "-1")); el.setAttribute("tabindex", "0"); el.focus(); } };
+      switch (e.key) {
+        case "ArrowDown": go(all[i + 1]); break;
+        case "ArrowUp": i === 0 ? (e.preventDefault(), search.focus()) : go(all[i - 1]); break;
+        case "Home": go(all[0]); break;
+        case "End": go(all[all.length - 1]); break;
+        case "ArrowRight": e.preventDefault(); if (it.group && !it.open) activate(it); else if (it.group) go(all[i + 1]); break;
+        case "ArrowLeft": e.preventDefault(); if (it.group && it.open) activate(it); else if (it.parent) go(tree.querySelector(`[data-key="${CSS.escape(it.parent)}"]`)); break;
+        case "Enter": case " ": e.preventDefault(); activate(it); break;
+      }
+    });
+    p.append(tree);
+    if (hiddenCount || S.showAbsent) {
+      p.append(h("button", { type: "button", class: "linkbtn", "data-fk": "show-absent", onclick: () => { S.showAbsent = !S.showAbsent; persist(); renderLeftBody(); } },
+        S.showAbsent ? "미리보기에 없는 요소 숨기기" : `미리보기에 없는 요소 ${hiddenCount}개 더 보기`));
+      if (S.showAbsent) p.append(h("p", { class: "hint", style: { padding: "0 12px" } }, "흐린 항목은 미리보기 화면에 없지만, 스타일을 주면 실제 앱에는 적용돼요."));
+    }
+  }
+
+  // ---------------------------------------------------------------- assets
+  function readB64(file) {
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(file); });
+  }
+  async function uploadFiles(files) {
+    const names = [];
+    for (const f of files) {
+      if (f.size > 8 * 1024 * 1024) { toast(`${f.name}은(는) 8MB가 넘어요. 큰 사진은 테마 배경 이미지로 넣어 주세요`, "err"); continue; }
+      const res = await request({ type: "addAsset", name: f.name, data: await readB64(f) });
+      if (res && res.added) names.push(res.added);
+    }
+    if (names.length) toast(`에셋 ${names.length}개를 추가했어요`);
+    return names;
+  }
+  function pickFiles(accept, onFiles, multiple = true) {
+    const i = h("input", { type: "file", accept, multiple, style: { display: "none" } });
+    i.addEventListener("change", () => { onFiles([...i.files]); i.remove(); });
+    document.body.append(i);
+    i.click();
+  }
+  const usedChars = (name) => ((S.built && S.built.stats && S.built.stats.assets || []).find((x) => x.path.replace(/^\.\//, "") === "assets/" + name) || {}).chars || 0;
+  const assetUrl = (a) => S.assetBase + "assets/" + encodeURIComponent(a.name);
+  const uiFonts = new Set();
+  function ensureUiFont(a) {
+    if (uiFonts.has(a.name)) return;
+    uiFonts.add(a.name);
+    document.head.append(h("style", {}, `@font-face{font-family:"__asset_${a.name}";src:url("${assetUrl(a)}")}`));
+  }
+  function renderAssets(p) {
+    const drop = h("button", { type: "button", class: "drop", "data-fk": "asset-drop", onclick: () => pickFiles(".png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.woff2,.woff,.ttf,.otf", uploadFiles) },
+      ic("upload", 20), h("span", {}, "이미지나 폰트를 끌어다 놓거나 클릭해서 추가"), h("small", { class: "muted" }, "png jpg webp gif svg, woff2 ttf otf"));
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); uploadFiles([...e.dataTransfer.files]); });
+    p.append(drop);
+
+    // CSS budget (Tremor CategoryBar)
+    const st = (S.built && S.built.stats) || { cssChars: 0, limit: 100000, assetChars: 0 };
+    const pa = st.assetChars / st.limit * 100, pc = Math.max(0, st.cssChars - st.assetChars) / st.limit * 100;
+    const left = Math.max(0, st.limit - st.cssChars);
+    p.append(h("div", { class: "budget", role: "group", "aria-label": "CSS 사용량" },
+      h("div", { class: "head" }, h("span", { class: "muted" }, "CSS 사용량"), h("span", {}, h("b", {}, st.cssChars.toLocaleString()), h("span", { class: "muted" }, ` / ${st.limit.toLocaleString()}자`))),
+      h("div", { class: "catbar", role: "meter", "aria-valuemin": "0", "aria-valuemax": String(st.limit), "aria-valuenow": String(st.cssChars), "aria-label": "CSS 사용량" },
+        pa > 0 ? h("i", { class: "a", style: { width: Math.min(100, pa) + "%" } }) : null,
+        pc > 0 ? h("i", { class: "c", style: { width: Math.min(100 - pa, pc) + "%" } }) : null,
+        h("i", { class: "r" })),
+      h("div", { class: "legend" },
+        h("span", { style: { "--c": "var(--purple)" } }, `에셋 ${st.assetChars.toLocaleString()}`),
+        h("span", { style: { "--c": "var(--blue)" } }, `스타일 ${Math.max(0, st.cssChars - st.assetChars).toLocaleString()}`),
+        h("span", { style: { "--c": "#4a4a4a" } }, `남음 ${left.toLocaleString()}`)),
+      st.cssChars > st.limit * 0.8 ? h("p", { class: "hint", style: { color: "var(--warn)" } }, "한도에 가까워요. 큰 이미지는 WebP로 줄이거나 테마 배경 이미지로 옮기세요.") : null));
+
+    // assets (Tremor BarList)
+    const list = S.assets.map((a) => ({ ...a, used: usedChars(a.name) })).sort((x, y) => (y.used - x.used) || (y.size - x.size));
+    if (!list.length) p.append(h("p", { class: "empty" }, "아직 에셋이 없어요. 캔버스의 요소 위에 이미지를 바로 끌어다 놓아도 돼요."));
+    const max = Math.max(1, ...list.map((a) => a.used || a.estChars));
+    const bl = h("div", { class: "barlist", role: "list", "aria-label": "에셋" });
+    for (const a of list) {
+      if (a.kind === "font") ensureUiFont(a);
+      const fam = S.model.fonts.find((f) => f.src === a.rel);
+      const acts = [];
+      if (a.kind === "image") acts.push(iconBtn("brush", S.sel ? "선택한 요소의 채우기로 쓰기" : "요소를 먼저 선택하세요", () => { setProp("background", `url("${a.rel}") center / cover no-repeat`, true); renderRight(); }, { disabled: !S.sel, size: 14 }));
+      if (a.kind === "font") acts.push(fam
+        ? iconBtn("letter-case", S.sel ? `${fam.family} 글꼴 적용` : "요소를 먼저 선택하세요", () => { setProp("font-family", `"${fam.family}", system-ui, sans-serif`, true); renderRight(); }, { disabled: !S.sel, size: 14 })
+        : iconBtn("file-typography", "글꼴로 등록", () => { S.model.fonts.push({ family: a.name.replace(/\.[^.]+$/, ""), src: a.rel }); changed(true); renderLeftBody(); renderRight(); }, { size: 14 }));
+      acts.push(iconBtn("trash", "에셋 삭제", () => {
+        if (a.used && !confirm(`${a.name}은(는) 테마에서 쓰는 중이에요. 지우면 그 부분이 비어요. 지울까요?`)) return;
+        if (fam) { S.model.fonts = S.model.fonts.filter((f) => f.src !== a.rel); changed(true); }
+        bridge.send({ type: "deleteAsset", name: a.name });
+      }, { size: 14 }));
+      bl.append(h("div", { class: "bl", role: "listitem" },
+        h("i", { class: "fillbar", style: { width: `calc(${((a.used || a.estChars) / max) * 100}% - 8px)`, opacity: a.used ? 1 : 0.4 } }),
+        a.kind === "image" ? h("span", { class: "thumb", style: { backgroundImage: `url("${assetUrl(a)}")` }, role: "img", "aria-label": a.name }) : h("span", { class: "thumb", style: { fontFamily: `"__asset_${a.name}"` }, "aria-hidden": "true" }, "Aa"),
+        h("span", { class: "info" }, h("b", { title: a.name }, a.name), h("small", {}, `${kb(a.size)}, ${a.used ? "사용 중" : "안 씀"}`)),
+        h("span", { class: "v" }, a.used ? `${a.used.toLocaleString()}자` : `약 ${a.estChars.toLocaleString()}자`),
+        h("span", { class: "acts" }, acts)));
+    }
+    p.append(bl);
+
+    // theme background image
+    p.append(h("div", { class: "sec", style: { borderTop: "1px solid var(--line)", borderBottom: "0" } },
+      h("div", { class: "sec-h" }, h("h3", {}, "테마 배경 이미지"), h("span", { class: "muted" }, "16MB까지")),
+      h("div", { class: "bgbox", style: S.bgUrl ? { backgroundImage: `url("${S.bgUrl}")`, margin: 0 } : { margin: 0 } }, S.bgUrl ? "" : "없음"),
+      h("div", { class: "row" },
+        h("button", { type: "button", class: "btn small", onclick: () => pickFiles(".jpg,.jpeg,.png,.webp", async ([f]) => { if (f) bridge.send({ type: "setBackground", name: f.name, data: await readB64(f) }); }, false) }, ic("upload", 14), S.bgUrl ? "바꾸기" : "올리기"),
+        S.bgUrl ? h("button", { type: "button", class: "btn small", disabled: !S.sel, onclick: () => { setProp("background", "var(--theme-background-image) center / cover no-repeat", true); renderRight(); } }, "선택한 요소에 깔기") : null,
+        S.bgUrl ? iconBtn("trash", "배경 이미지 지우기", () => bridge.send({ type: "removeBackground" }), { size: 14 }) : null),
+      h("p", { class: "hint" }, "CSS에 넣지 않고 테마 옆에 파일로 저장돼요. 용량 한도와 상관없이 큰 사진을 쓸 수 있어요.")));
+  }
+
+  // ================================================================ controls
+  const num = (v) => { const m = String(v == null ? "" : v).match(/^\s*(-?[\d.]+)/); return m ? m[1] : ""; };
+  const px = (v) => { const s = String(v == null ? "" : v).trim(); return s === "" ? "" : /^-?[\d.]+$/.test(s) ? `${s}px` : s; };
+  const decimals = (step) => (step >= 1 ? 0 : String(step).split(".")[1].length);
+
+  /** Drag the label left/right to change the number (Shift ×10, Alt ×0.1). Arrow keys in the input do the same. */
+  function scrub(lab, input, o) {
+    lab.classList.add("scrub");
+    lab.setAttribute("data-tip", o.tip || "드래그해서 조절 (Shift 크게, Alt 미세)");
+    const step = o.step || 1, min = o.min ?? -Infinity, max = o.max ?? Infinity;
+    const fmt = (v, s) => String(+v.toFixed(Math.max(decimals(step), decimals(s))));
+    lab.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      let v = parseFloat(num(input.value));
+      if (isNaN(v)) v = o.base ?? 0;
+      let moved = false;
+      lab.setPointerCapture(e.pointerId);
+      lab.classList.add("active");
+      document.body.classList.add("scrubbing");
+      const mv = (ev) => {
+        const s = step * (ev.shiftKey ? 10 : ev.altKey ? 0.1 : 1);
+        v = clamp(v + ev.movementX * s / 2, min, max);
+        if (!ev.movementX) return;
+        moved = true;
+        input.value = fmt(v, s);
+        o.set(input.value, false);
+      };
+      const up = () => {
+        lab.removeEventListener("pointermove", mv); lab.removeEventListener("pointerup", up); lab.removeEventListener("pointercancel", up);
+        lab.classList.remove("active"); document.body.classList.remove("scrubbing");
+        if (moved) o.set(input.value, true); else input.focus();
+      };
+      lab.addEventListener("pointermove", mv); lab.addEventListener("pointerup", up); lab.addEventListener("pointercancel", up);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      let v = parseFloat(num(input.value)); if (isNaN(v)) v = o.base ?? 0;
+      const s = step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
+      input.value = fmt(clamp(v + (e.key === "ArrowUp" ? s : -s), min, max), s);
+      o.set(input.value, true);
+    });
+  }
+  /** Number field: icon/text label that scrubs, value input, optional unit. */
+  function numField(label, value, onChange, o = {}) {
+    const input = h("input", { class: "num", value: value ?? "", inputmode: "decimal", spellcheck: "false", placeholder: o.placeholder || "", "aria-label": o.aria || o.tip || (typeof label === "string" ? label : "") });
+    input.addEventListener("input", () => onChange(input.value, false));
+    input.addEventListener("change", () => onChange(input.value, true));
+    const lab = h("span", { class: "lab", "aria-hidden": "true" }, o.icon ? ic(o.icon, 14) : label);
+    scrub(lab, input, { ...o, set: onChange, tip: o.tip ? `${o.tip}: 드래그해서 조절` : undefined });
+    return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, lab, input, o.unit ? h("span", { class: "unit" }, o.unit) : null);
+  }
+  function textField(label, value, onChange, o = {}) {
+    const input = h("input", { value: value ?? "", spellcheck: "false", placeholder: o.placeholder || "", class: o.code ? "code" : "", "aria-label": o.aria || label, "data-fk": o.fk });
+    input.addEventListener("input", () => onChange(input.value, false));
+    input.addEventListener("change", () => onChange(input.value, true));
+    return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, label ? h("span", { class: "lab", "aria-hidden": "true" }, o.icon ? ic(o.icon, 14) : label) : null, input);
+  }
+  function selectField(aria, value, options, onChange, o = {}) {
+    const s = h("select", { "aria-label": aria }, ...options.map(([v, l]) => h("option", { value: v }, l)));
+    s.value = value;
+    if (s.value !== value && value) { s.append(h("option", { value }, value)); s.value = value; }
+    s.addEventListener("change", () => onChange(s.value, true));
+    return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, o.icon ? h("span", { class: "lab", "aria-hidden": "true" }, ic(o.icon, 14)) : null, s);
+  }
+  /** Swatch + hex + alpha% (alpha label scrubs). */
+  function colorField(value, onChange, o = {}) {
+    const name = o.label || "색";
+    const fill = h("i");
+    const pick = h("input", { type: "color", "aria-label": `${name} 고르기`, tabindex: "-1" });
+    const txt = h("input", { class: "code", value: value || "", placeholder: o.placeholder || "", spellcheck: "false", "aria-label": `${name} 값`, "data-fk": o.fk });
+    const alpha = h("input", { class: "num", inputmode: "decimal", "aria-label": `${name} 불투명도` });
+    const show = (v) => {
+      const c = parseColor(v || o.placeholder || "");
+      fill.style.background = v || o.placeholder || "transparent";
+      if (c) { pick.value = c.hex; alpha.value = Math.round(c.a * 100); } else alpha.value = "";
+    };
+    show(value);
+    const fromAlpha = (commit) => {
+      const c = parseColor(txt.value || o.placeholder || "");
+      if (!c) return;
+      const v = withAlpha(c.hex, clamp(parseFloat(alpha.value) || 0, 0, 100) / 100);
+      txt.value = v; fill.style.background = v; onChange(v, commit);
+    };
+    pick.addEventListener("input", () => { const a = alpha.value === "" ? 1 : clamp(+alpha.value, 0, 100) / 100; const v = withAlpha(pick.value, a); txt.value = v; fill.style.background = v; onChange(v, false); });
+    pick.addEventListener("change", () => onChange(txt.value, true));
+    txt.addEventListener("input", () => { show(txt.value); onChange(txt.value, false); });
+    txt.addEventListener("change", () => onChange(txt.value, true));
+    const wrap = h("div", { class: "colorrow" }, h("div", { class: "fld" }, h("span", { class: "sw", "data-tip": "색 고르기" }, fill, pick), txt));
+    if (!o.noAlpha) {
+      const lab = h("span", { class: "lab", "aria-hidden": "true" }, ic("droplet", 14));
+      alpha.addEventListener("input", () => fromAlpha(false));
+      alpha.addEventListener("change", () => fromAlpha(true));
+      scrub(lab, alpha, { step: 1, min: 0, max: 100, base: 100, tip: "불투명도: 드래그해서 조절", set: (v, c) => { alpha.value = v; fromAlpha(c); } });
+      wrap.append(h("div", { class: "fld alpha" }, lab, alpha, h("span", { class: "unit" }, "%")));
+    }
+    return wrap;
+  }
+  function section(title, o = {}, ...kids) {
+    return h("section", { class: "sec" + (o.empty ? " is-empty" : ""), "aria-label": title },
+      h("div", { class: "sec-h" }, h("h3", {}, title), o.acts ? h("div", { class: "acts" }, o.acts) : null), ...kids);
+  }
+
+  // ================================================================ fill: values, popover, gradient editor
+  function parseGradient(v) {
+    const m = String(v || "").trim().match(/^(linear|radial)-gradient\(([\s\S]*)\)$/);
+    if (!m) return null;
+    const parts = M.splitTop(m[2], ",").map((x) => x.trim()).filter(Boolean);
+    const g = { type: m[1], angle: 180, stops: [] };
+    if (parts.length && m[1] === "linear" && /^-?[\d.]+deg$/.test(parts[0])) g.angle = parseFloat(parts.shift());
+    else if (parts.length && m[1] === "linear" && /^to /.test(parts[0])) { const map = { "to top": 0, "to right": 90, "to bottom": 180, "to left": 270 }; g.angle = map[parts.shift()] ?? 180; }
+    else if (parts.length && m[1] === "radial" && /(circle|ellipse|at\s)/.test(parts[0]) && !parseColor(parts[0].split(/\s+/)[0])) parts.shift();
+    for (const p of parts) {
+      const s = p.match(/^([\s\S]*?)\s+(-?[\d.]+)%$/);
+      g.stops.push(s ? { c: s[1].trim(), p: +s[2] } : { c: p, p: null });
+    }
+    if (g.stops.length < 2 || g.stops.some((s) => !parseColor(s.c))) return null;
+    g.stops.forEach((s, i) => { if (s.p == null) s.p = (i / (g.stops.length - 1)) * 100; });
+    return g;
+  }
+  const stopsCss = (g) => [...g.stops].sort((a, b) => a.p - b.p).map((s) => `${s.c} ${Math.round(s.p * 10) / 10}%`).join(", ");
+  const gradientCss = (g) => (g.type === "radial" ? `radial-gradient(circle at center, ${stopsCss(g)})` : `linear-gradient(${Math.round(g.angle)}deg, ${stopsCss(g)})`);
+  function fillInfo(bg) {
+    if (!bg) return { kind: "none" };
+    if (/^var\(--theme-background-image\)/.test(bg)) return { kind: "image", src: "themebg", ...imgOpts(bg) };
+    if (/url\(/.test(bg)) { const u = bg.match(/url\(["']?([^"')]+)["']?\)/); return { kind: "image", src: u ? u[1] : "", ...imgOpts(bg) }; }
+    if (/gradient\(/.test(bg)) { const g = parseGradient(bg); return g ? { kind: "gradient", g } : { kind: "css" }; }
+    return parseColor(bg) ? { kind: "solid" } : { kind: "css" };
+  }
+  function imgOpts(bg) {
+    return {
+      size: /\bcontain\b/.test(bg) ? "contain" : /(^|\s)repeat(\s|$)/.test(bg) ? "tile" : /\bcover\b/.test(bg) ? "cover" : "auto",
+      pos: (bg.match(/\b(top|bottom|left|right)\b/) || [])[1] || "center",
+    };
+  }
+  function imageCss(src, size, pos) {
+    const head = src === "themebg" ? "var(--theme-background-image)" : `url("${src}")`;
+    return size === "tile" ? `${head} repeat` : size === "auto" ? `${head} ${pos} no-repeat` : `${head} ${pos} / ${size} no-repeat`;
+  }
+  function fillSummary(bg) {
+    const f = fillInfo(bg);
+    if (f.kind === "solid") { const c = parseColor(bg); return c ? c.hex.toUpperCase().slice(1) + (c.a < 1 ? ` ${Math.round(c.a * 100)}%` : "") : bg; }
+    if (f.kind === "gradient") return f.g.type === "radial" ? "원형 그라데이션" : "선형 그라데이션";
+    if (f.kind === "image") return f.src === "themebg" ? "테마 배경 이미지" : f.src.replace(/^\.\/assets\//, "");
+    return bg;
+  }
+
+  /** Fill section bound to get()/set(v, commit). */
+  function fillSection(title, get, set) {
+    const bg = get();
+    const add = iconBtn("plus", "채우기 추가", () => { set("#3a3a4a", true); renderRight(); });
+    const sec = section(title, { empty: !bg, acts: bg ? null : add });
+    if (!bg) return sec;
+    const swFill = h("i", { style: { background: previewCss(bg) } });
+    const val = h("button", { type: "button", class: "val", "aria-haspopup": "dialog", "aria-label": `${title} 편집: ${fillSummary(bg)}` }, fillSummary(bg));
+    const sw = h("button", { type: "button", class: "sw", "aria-hidden": "true", tabindex: "-1" }, swFill);
+    const refresh = () => { const v = get(); swFill.style.background = previewCss(v); val.textContent = fillSummary(v); };
+    const open = () => openFillPopover(val, { title, get, set: (v, c) => { set(v, c); refresh(); } });
+    val.addEventListener("click", open); sw.addEventListener("click", open);
+    sec.append(h("div", { class: "fillrow" }, h("div", { class: "fld" }, sw, val), iconBtn("minus", `${title} 지우기`, () => { set("", true); renderRight(); })));
+    return sec;
+  }
+
+  let pop = null;
+  function closePop(refocus) {
+    if (!pop) return;
+    const a = pop.anchor;
+    pop.el.remove();
+    document.removeEventListener("pointerdown", pop.outside, true);
+    pop = null;
+    if (refocus && a && a.isConnected) a.focus();
+  }
+  function openFillPopover(anchor, api) {
+    closePop();
+    const el = h("div", { class: "pop", role: "dialog", "aria-label": `${api.title} 편집` });
+    const st = { tab: null, stop: 0 };
+    const f0 = fillInfo(api.get());
+    st.tab = f0.kind === "gradient" ? "gradient" : f0.kind === "image" ? "image" : f0.kind === "css" ? "css" : "solid";
+    const head = h("div", { class: "pop-h" });
+    const body = h("div", { class: "pop-b", role: "tabpanel", id: "panel-fill" });
+    el.append(head, body);
+    function renderHead() {
+      head.innerHTML = "";
+      const items = [["solid", "단색"], ["gradient", "그라데이션"], ["image", "이미지"]];
+      if (st.tab === "css") items.push(["css", "CSS"]);
+      head.append(tabs("fill", items, st.tab, (t) => { st.tab = t; convert(t); renderHead(); renderBody(); }), iconBtn("x", "닫기", () => closePop(true), { size: 14 }));
+    }
+    function convert(t) {
+      const cur = api.get(), f = fillInfo(cur);
+      if (t === "solid" && f.kind !== "solid") api.set(f.kind === "gradient" ? f.g.stops[0].c : "#3a3a4a", true);
+      if (t === "gradient" && f.kind !== "gradient") {
+        const base = f.kind === "solid" ? cur : palette().accent || "#0d99ff";
+        const c = parseColor(base) || { hex: "#0d99ff", a: 1 };
+        api.set(gradientCss({ type: "linear", angle: 135, stops: [{ c: withAlpha(c.hex, c.a), p: 0 }, { c: palette().canvas || "#111111", p: 100 }] }), true);
+      }
+      if (t === "image" && f.kind !== "image") {
+        const img = S.assets.find((a) => a.kind === "image");
+        if (img) api.set(imageCss(img.rel, "cover", "center"), true);
+        else if (S.bgUrl) api.set(imageCss("themebg", "cover", "center"), true);
+      }
+      st.stop = 0;
+    }
+    function renderBody() {
+      body.innerHTML = "";
+      const cur = api.get(), f = fillInfo(cur);
+      if (st.tab === "solid") {
+        body.append(colorField(f.kind === "solid" ? cur : "", (v, c) => api.set(v, c), { label: "채우기 색", fk: "fill-solid" }),
+          h("p", { class: "hint", style: { margin: "12px 0 6px" } }, "지금 테마의 색"),
+          h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap" } }, QUICK_ROLES.map((r) => {
+            const c = palette()[r];
+            return h("button", { type: "button", class: "sw", style: { width: "22px", height: "22px", margin: 0 }, "aria-label": `${DATA.ROLE_LABEL[r] || r} ${c}`, "data-tip": `${DATA.ROLE_LABEL[r] || r}  ${c}`, onclick: () => { api.set(c, true); renderBody(); } }, h("i", { style: { background: c } }));
+          })));
+      } else if (st.tab === "gradient") {
+        renderGradient(f.kind === "gradient" ? f.g : null);
+      } else if (st.tab === "image") {
+        const imgs = S.assets.filter((a) => a.kind === "image");
+        const grid = h("div", { class: "imggrid", role: "group", "aria-label": "이미지 고르기" });
+        const choose = (src) => { api.set(imageCss(src, f.size || "cover", f.pos || "center"), true); renderBody(); };
+        if (S.bgUrl) grid.append(h("button", { type: "button", "aria-pressed": String(f.src === "themebg"), "aria-label": "테마 배경 이미지", "data-tip": "테마 배경 이미지", style: { backgroundImage: `url("${S.bgUrl}")` }, onclick: () => choose("themebg") }));
+        for (const a of imgs) grid.append(h("button", { type: "button", "aria-pressed": String(f.src === a.rel), "aria-label": a.name, "data-tip": a.name, style: { backgroundImage: `url("${assetUrl(a)}")` }, onclick: () => choose(a.rel) }));
+        grid.append(h("button", { type: "button", "aria-label": "이미지 올리기", "data-tip": "이미지 올리기", onclick: () => pickFiles(".png,.jpg,.jpeg,.webp,.gif,.avif,.svg", async (fs) => { const n = await uploadFiles(fs); if (n[0]) choose(`./assets/${n[0]}`); }) }, ic("upload", 18)));
+        body.append(grid);
+        if (f.kind === "image") {
+          body.append(h("div", { class: "grid2", style: { marginTop: "12px" } },
+            selectField("크기", f.size, [["cover", "채우기"], ["contain", "맞추기"], ["tile", "바둑판"], ["auto", "원래 크기"]], (v) => { api.set(imageCss(f.src, v, f.pos), true); renderBody(); }, { icon: "maximize" }),
+            selectField("위치", f.pos, [["center", "가운데"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], (v) => { api.set(imageCss(f.src, f.size, v), true); renderBody(); }, { icon: "focus-2" })));
+        } else if (!imgs.length && !S.bgUrl) body.append(h("p", { class: "hint" }, "에셋 탭에 이미지를 추가하면 여기서 고를 수 있어요."));
+      } else {
+        body.append(textField("", cur, (v, c) => api.set(v, c), { code: true, aria: "background 값" }),
+          h("p", { class: "hint" }, "GUI로 다루기 어려운 값이라 그대로 보여 줘요. 직접 고치거나 다른 탭을 눌러 새로 만들 수 있어요."));
+      }
+    }
+    function renderGradient(g) {
+      if (!g) { body.append(h("p", { class: "hint" }, "그라데이션을 읽지 못했어요.")); return; }
+      st.stop = clamp(st.stop, 0, g.stops.length - 1);
+      const commit = (c) => api.set(gradientCss(g), c);
+      const preview = () => { bar.style.setProperty("--g", `linear-gradient(90deg, ${stopsCss(g)})`); };
+      body.append(h("div", { class: "row", style: { marginTop: 0 } },
+        radios("그라데이션 종류", [["linear", "선형"], ["radial", "원형"]], g.type, (t) => { g.type = t; commit(true); renderBody(); }),
+        g.type === "linear" ? numField("", g.angle, (v, c) => { const n = parseFloat(v); if (!isNaN(n)) { g.angle = n; commit(c); } }, { icon: "refresh", tip: "각도", unit: "°", step: 1, min: -360, max: 360 }) : null,
+        iconBtn("arrows-exchange", "방향 뒤집기", () => { g.stops.forEach((s) => { s.p = 100 - s.p; }); commit(true); renderBody(); }, { size: 14 })));
+      const bar = h("div", { class: "gbar", "data-tip": "클릭해서 색 지점 추가" });
+      preview();
+      g.stops.forEach((s, i) => {
+        const b = h("button", { type: "button", class: "gstop", role: "slider", "aria-label": `색 지점 ${i + 1}`, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(s.p)), "aria-selected": String(i === st.stop), "data-fk": `gstop-${i}`, style: { left: s.p + "%", background: s.c } });
+        b.addEventListener("pointerdown", (e) => {
+          e.stopPropagation(); e.preventDefault();
+          st.stop = i; b.focus();
+          bar.querySelectorAll(".gstop").forEach((x, j) => x.setAttribute("aria-selected", String(j === i)));
+          b.setPointerCapture(e.pointerId);
+          const r = bar.getBoundingClientRect();
+          const mv = (ev) => { s.p = clamp((ev.clientX - r.left) / r.width * 100, 0, 100); b.style.left = s.p + "%"; b.setAttribute("aria-valuenow", String(Math.round(s.p))); preview(); commit(false); };
+          const up = () => { b.removeEventListener("pointermove", mv); b.removeEventListener("pointerup", up); commit(true); keepFocus(renderBody); };
+          b.addEventListener("pointermove", mv); b.addEventListener("pointerup", up);
+        });
+        b.addEventListener("keydown", (e) => {
+          const d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
+          if (d) { e.preventDefault(); s.p = clamp(s.p + d * (e.shiftKey ? 10 : 1), 0, 100); st.stop = i; commit(true); keepFocus(renderBody); }
+          else if ((e.key === "Delete" || e.key === "Backspace") && g.stops.length > 2) { e.preventDefault(); g.stops.splice(i, 1); st.stop = 0; commit(true); renderBody(); }
+        });
+        bar.append(b);
+      });
+      bar.addEventListener("pointerdown", (e) => {
+        if (e.target !== bar) return;
+        const r = bar.getBoundingClientRect(), p = clamp((e.clientX - r.left) / r.width * 100, 0, 100);
+        const near = [...g.stops].sort((a, b) => Math.abs(a.p - p) - Math.abs(b.p - p))[0];
+        g.stops.push({ c: near.c, p }); st.stop = g.stops.length - 1; commit(true); renderBody();
+      });
+      body.append(bar);
+      const s = g.stops[st.stop];
+      body.append(h("div", { class: "row" },
+        numField("", Math.round(s.p), (v, c) => { const n = parseFloat(v); if (!isNaN(n)) { s.p = clamp(n, 0, 100); preview(); commit(c); } }, { icon: "adjustments-horizontal", tip: "위치", unit: "%", step: 1, min: 0, max: 100, cls: "alpha" }),
+        g.stops.length > 2 ? iconBtn("minus", "이 색 지점 지우기", () => { g.stops.splice(st.stop, 1); st.stop = 0; commit(true); renderBody(); }) : null),
+        h("div", { class: "row" }, colorField(s.c, (v, c) => { if (!parseColor(v)) return; s.c = v; preview(); commit(c); if (c) keepFocus(renderBody); }, { label: `색 지점 ${st.stop + 1}` })),
+        h("p", { class: "hint" }, "막대를 클릭하면 색 지점이 생겨요. 지점은 드래그하거나 화살표 키로 옮기고, Delete로 지워요."));
+    }
+    renderHead(); renderBody();
+    document.body.append(el);
+    const ar = anchor.getBoundingClientRect();
+    const panel = $("#right").getBoundingClientRect();
+    el.style.left = Math.max(8, panel.left - el.offsetWidth - 8) + "px";
+    el.style.top = clamp(ar.top - 48, 8, innerHeight - el.offsetHeight - 8) + "px";
+    el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(true); } });
+    const outside = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target) && !(menuEl && menuEl.contains(e.target))) closePop(false); };
+    pop = { el, anchor, outside };
+    setTimeout(() => document.addEventListener("pointerdown", outside, true));
+    const first = el.querySelector("[role=tab][aria-selected=true]");
+    if (first) first.focus();
+  }
+
+  // ================================================================ right panel
+  function renderRight() {
+    const r = $("#right");
+    if (!r || !S.model) return;
+    closePop();
+    const sc = $("#panel-right");
+    const top = sc ? sc.scrollTop : 0;
+    keepFocus(() => {
+      r.innerHTML = "";
+      r.append(tabs("right", [["design", "디자인"], ["roles", "색 역할"]], S.rightTab, (t) => { S.rightTab = t; persist(); renderRight(); }));
+      const body = h("div", { class: "scroll", id: "panel-right", role: "tabpanel", "aria-labelledby": `tab-right-${S.rightTab}` });
+      r.append(body);
+      if (S.rightTab === "roles") renderRoles(body);
+      else if (!S.sel) renderThemePanel(body);
+      else renderInspector(body);
+      body.scrollTop = top;
+    });
+  }
+
+  function renderThemePanel(b) {
+    const meta = S.model.meta;
+    b.append(baseColorsSection());
+    b.append(presetsSection());
+    b.append(fillSection("채팅 배경", () => getPropOn(CHAT_BG, "all", "background"), (v, c) => setPropOn(CHAT_BG, "all", "background", v, c)));
+    b.lastChild.append(h("p", { class: "hint" }, "그라데이션이나 이미지를 대화 뒤에 깔 수 있어요."));
+    b.append(section("테마 정보", {},
+      h("div", { class: "grid2" },
+        textField("이름", meta.name, (v, c) => { meta.name = v; changed(c); if (c) renderTop(); }, { cls: "span2", icon: "letter-case", aria: "테마 이름" }),
+        textField("id", meta.id, (v, c) => { meta.id = v.trim(); changed(c); if (c) renderTop(); }, { cls: "span2", aria: "테마 id (파일 이름)" })),
+      h("div", { class: "row" }, radios("기본 모드", [["dark", "다크 테마", "moon"], ["light", "라이트 테마", "sun"]], meta.appearance, (v) => { meta.appearance = v; changed(true); renderTop(); renderRight(); }, { full: true })),
+      h("p", { class: "hint" }, "기본 모드는 T3 Code를 그 모드로 쓸 때 보이는 색이에요. 반대 모드 색도 툴바에서 바꿔 가며 따로 꾸밀 수 있어요.")));
+    b.append(h("section", { class: "sec howto", "aria-label": "조작법" },
+      h("div", { class: "sec-h" }, h("h3", {}, "조작법")),
+      h("ul", {},
+        h("li", {}, h("b", {}, "클릭"), " 요소 고르기, ", h("b", {}, "Esc"), " 선택 풀기"),
+        h("li", {}, h("b", {}, "Ctrl+휠"), " 확대, ", h("b", {}, "휠·Space+드래그"), " 이동, ", h("b", {}, "Shift+1"), " 화면 맞춤"),
+        h("li", {}, "숫자 칸 왼쪽 아이콘을 ", h("b", {}, "좌우로 드래그"), "하면 값이 바뀌어요"),
+        h("li", {}, "이미지를 캔버스 요소 위에 ", h("b", {}, "끌어다 놓으면"), " 그 요소 배경이 돼요"))));
+  }
+
+  // ---------------------------------------------------------------- base colors + presets
+  const toHex = (v) => { const c = parseColor(v); return c ? c.hex : null; };
+  function currentBase(m = mode()) {
+    const pal = { ...DATA.STOCK[m], ...(S.model.colors[m] || {}) };
+    return { canvas: toHex(pal.canvas), accent: toHex(pal.accent), text: toHex(pal.text) };
+  }
+  /** Change one base color; every role that still follows the old base colors follows the new ones. */
+  function setBase(role, value, commit) {
+    const m = mode();
+    const hex = toHex(value);
+    if (!hex) return;
+    const prev = currentBase(m);
+    const next = { ...prev, [role]: hex };
+    const out = M.rederive(S.model.colors[m] || {}, prev, next, DATA.STOCK[m]);
+    if (!out) return;
+    S.model.colors[m] = out;
+    changed(commit);
+  }
+  function applyPreset(p) {
+    const m = mode();
+    const pal = M.derivePalette(p, DATA.STOCK[m]);
+    if (!pal) return;
+    S.model.colors[m] = pal;
+    changed(true);
+    renderRight();
+    toast(`'${p.name}' 색을 ${modeName(m)} 모드에 입혔어요. Ctrl+Z로 되돌릴 수 있어요`);
+  }
+  function baseColorsSection() {
+    const m = mode();
+    const base = currentBase(m);
+    const row = (role, label, tip) => h("div", { class: "baserow" }, h("span", { class: "rl", "data-tip": tip }, label),
+      colorField(base[role] || "", (v, c) => setBase(role, v, c), { noAlpha: true, label, fk: `base-${role}` }).firstChild);
+    return section(`기본 색 (${modeName(m)})`, {
+      acts: iconBtn("refresh", "나머지 색을 모두 이 세 색에 맞춰 다시 만들기 (직접 고친 색도 덮어써요)", () => {
+        const pal = M.derivePalette(currentBase(m), DATA.STOCK[m]);
+        if (pal) { S.model.colors[m] = pal; changed(true); renderRight(); toast("세 가지 기본 색으로 전체 색을 다시 맞췄어요"); }
+      }, { size: 14 }),
+    },
+    row("canvas", "배경", "앱 배경 (canvas)"),
+    row("accent", "강조", "버튼, 링크, 선택 표시 (accent)"),
+    row("text", "글자", "본문 글자색 (text)"),
+    h("p", { class: "hint" }, "이 세 색만 바꿔도 사이드바, 카드, 테두리, 말풍선 같은 나머지 색이 따라와요. 색 역할 탭에서 직접 고친 색은 그대로 둬요."));
+  }
+  function presetsSection() {
+    const m = mode();
+    const cur = currentBase(m);
+    const grid = h("div", { class: "presets", role: "list" });
+    for (const p of (DATA.PRESETS && DATA.PRESETS[m]) || []) {
+      const on = cur.canvas === p.canvas && cur.accent === p.accent;
+      grid.append(h("button", {
+        type: "button", class: "preset", role: "listitem", "aria-pressed": String(on), "aria-label": `${p.name} 프리셋 입히기`,
+        style: { "--pc": p.canvas, "--pa": p.accent, "--pt": p.text }, onclick: () => applyPreset(p),
+      }, h("span", { class: "pv", "aria-hidden": "true" }, h("i", { class: "s" }), h("i", { class: "l1" }), h("i", { class: "l2" }), h("i", { class: "dot" })), h("span", { class: "pn" }, p.name)));
+    }
+    return section(`프리셋 (${modeName(m)})`, { acts: h("span", { class: "muted" }, m === "dark" ? "라이트는 아래 툴바에서" : "다크는 아래 툴바에서") },
+      grid, h("p", { class: "hint" }, "누르면 지금 보고 있는 모드의 색이 통째로 바뀌어요."));
+  }
+
+  // ---------------------------------------------------------------- roles
+  function roleRow(m, role) {
+    const own = S.model.colors[m];
+    const set = own[role] != null;
+    const row = h("div", { class: "role" + (set ? "" : " unset"), "data-role": role });
+    const cf = colorField(own[role] || "", (v, c) => { setRole(m, role, v.trim(), c); row.classList.toggle("unset", !v.trim()); }, { placeholder: DATA.STOCK[m][role], noAlpha: true, label: DATA.ROLE_LABEL[role] || role, fk: `role-${m}-${role}` });
+    row.append(h("span", { class: "rl", "data-tip": role }, DATA.ROLE_LABEL[role] || role), cf.firstChild,
+      iconBtn("x", "기본값으로 되돌리기", () => { setRole(m, role, "", true); renderRight(); }, { cls: "x", size: 14 }));
+    return row;
+  }
+  function renderRoles(b) {
+    const m = mode();
+    const own = S.model.colors[m];
+    const sec = section(`${modeName(m)} 모드 색 역할`, { acts: h("span", { class: "muted" }, `${Object.keys(own).length}/61 지정`) });
+    const search = h("input", { type: "search", placeholder: "역할 찾기 (예: sidebar, 말풍선)", "aria-label": "색 역할 찾기", value: S.roleFilter, "data-fk": "role-search" });
+    const list = h("div");
+    search.addEventListener("input", () => { S.roleFilter = search.value; renderList(); });
+    sec.append(h("p", { class: "hint", style: { marginTop: 0 } }, "큰 틀은 디자인 탭의 기본 색(배경, 강조, 글자)과 프리셋으로 잡고, 여기서는 하나씩 다듬어요. 흐린 항목은 기본값이에요. 다른 모드는 아래 툴바에서 바꿔요."),
+      h("label", { class: "search", style: { margin: "8px 0 0" } }, ic("search", 14), search), list);
+    function renderList() {
+      list.innerHTML = "";
+      const q = S.roleFilter.trim().toLowerCase();
+      for (const g of DATA.GROUPS) {
+        const roles = g.roles.filter(([r, l]) => !q || r.toLowerCase().includes(q) || l.toLowerCase().includes(q));
+        if (!roles.length) continue;
+        const open = !!q || S.roleOpen.has(g.title);
+        const id = "rg-" + DATA.GROUPS.indexOf(g);
+        const wrap = h("div", { class: "rgroup" },
+          h("button", { type: "button", "aria-expanded": String(open), "aria-controls": id, "data-fk": id + "-btn", onclick: () => { open ? S.roleOpen.delete(g.title) : S.roleOpen.add(g.title); persist(); keepFocus(renderList); } },
+            ic(open ? "chevron-down" : "chevron-right", 12), g.title, h("span", { class: "muted" }, `${roles.filter(([r]) => own[r]).length}/${roles.length}`)));
+        if (open) { const inner = h("div", { id }); for (const [r] of roles) inner.append(roleRow(m, r)); wrap.append(inner); }
+        list.append(wrap);
+      }
+    }
+    renderList();
+    b.append(sec);
+  }
+  function focusRole(role) {
+    const g = DATA.GROUPS.find((x) => x.roles.some(([r]) => r === role));
+    if (g) S.roleOpen.add(g.title);
+    S.rightTab = "roles"; S.roleFilter = ""; persist();
+    renderRight();
+    const row = document.querySelector(`.role[data-role="${role}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: "center" });
+    row.classList.add("flash");
+    const inp = row.querySelector("input.code");
+    if (inp) inp.focus();
+  }
+
+  // ---------------------------------------------------------------- inspector
+  function renderInspector(b) {
+    const s = S.sel;
+    const cur = rule();
+    const count = (m) => (S.model.rules.find((x) => x.sel === s && x.mode === m) || { props: [] }).props.length;
+    const parents = ancestry(s);
+    b.append(h("section", { class: "sec", "aria-label": "선택한 요소" },
+      parents.length ? h("nav", { class: "crumbs", "aria-label": "상위 요소" },
+        ...parents.slice(0, 4).reverse().flatMap((p) => [h("button", { type: "button", class: "crumb", "data-tip": "이 상위 요소 선택", onclick: () => select(p.sel, p.el) }, LABEL[p.sel] || p.sel), ic("chevron-right", 10)]),
+        h("span", { class: "crumb here" }, LABEL[s] || s)) : null,
+      h("div", { class: "sel-title" }, ic(s === "body" ? "typography" : "box", 14), LABEL[s] || s, h("span", { class: "spacer" }),
+        parents.length ? iconBtn("chevron-up", `한 단계 위 선택: ${LABEL[parents[0].sel] || parents[0].sel}`, () => select(parents[0].sel, parents[0].el), { kbd: "Shift+Enter", size: 14 }) : null,
+        iconBtn("focus-2", "선택한 요소로 확대", zoomToSelection, { kbd: "Shift+2", size: 14 }),
+        iconBtn("trash", "이 요소에 준 스타일 지우기", () => { S.model.rules = S.model.rules.filter((x) => x !== cur); changed(true); renderRight(); }, { disabled: !cur, size: 14 })),
+      h("div", { class: "sel-sel" }, s),
+      radios("적용할 모드", [["all", "모든 모드"], ["dark", "다크만"], ["light", "라이트만"]].map(([v, l]) => [v, l, null, count(v) ? h("span", { class: "muted" }, ` ${count(v)}`) : null]), S.selMode, (v) => { S.selMode = v; persist(); renderRight(); }, { full: true })));
+
+    // the element's colors first: that's what people come here to change
+    const rel = RELATED[s];
+    if (rel) {
+      const m = mode();
+      const rs = section(`이 요소의 색 (${modeName(m)})`, {}, h("p", { class: "hint", style: { margin: "0 0 6px" } }, "앱 전체 색 역할이라, 같은 색을 쓰는 다른 곳도 함께 바뀌어요. 이 요소만 바꾸려면 아래 채우기를 쓰세요."));
+      for (const role of rel) rs.append(roleRow(m, role));
+      b.append(rs);
+    }
+
+    // layer
+    const hidden = getProp("display") === "none";
+    const op = getProp("opacity");
+    b.append(section("레이어", { acts: iconBtn(hidden ? "eye-off" : "eye", hidden ? "다시 보이기" : "숨기기", () => { setProp("display", hidden ? "" : "none", true); renderRight(); }, { pressed: hidden }) },
+      h("div", { class: "grid2" },
+        numField("", op === "" ? "" : Math.round(parseFloat(op) * 100), (v, c) => setProp("opacity", v === "" ? "" : String(clamp(parseFloat(v) || 0, 0, 100) / 100), c), { icon: "droplet", tip: "불투명도", unit: "%", step: 1, min: 0, max: 100, base: 100, placeholder: "100" }),
+        numField("", num(getProp("border-radius")), (v, c) => setProp("border-radius", px(v), c), { icon: "border-corners", tip: "모서리 둥글기", unit: "px", step: 1, min: 0, placeholder: "0" }))));
+
+    // size & spacing
+    const pad = getProp("padding");
+    const single = /^\s*-?[\d.]+px\s*$/.test(pad) || pad === "";
+    b.append(section("크기와 여백", {},
+      h("div", { class: "grid2" },
+        numField("W", num(getProp("width")), (v, c) => setProp("width", px(v), c), { tip: "너비", step: 1, min: 0, placeholder: "자동" }),
+        numField("H", num(getProp("height")), (v, c) => setProp("height", px(v), c), { tip: "높이", step: 1, min: 0, placeholder: "자동" }),
+        single ? numField("", num(pad), (v, c) => setProp("padding", px(v), c), { icon: "box-padding", tip: "안쪽 여백", unit: "px", step: 1, min: 0, placeholder: "기본", cls: "span2" })
+          : textField("", pad, (v, c) => setProp("padding", /^[\d.\s]+$/.test(v) ? v.trim().split(/\s+/).map(px).join(" ") : v, c), { cls: "span2", icon: "box-padding", aria: "안쪽 여백 (예: 8 12)" }))));
+
+    // fill
+    b.append(fillSection("채우기", () => getProp("background"), (v, c) => setProp("background", v, c)));
+
+    // stroke
+    const bd = getProp("border");
+    const bm = bd.match(/^([\d.]+)px\s+(solid|dashed|dotted|double)\s+(.+)$/);
+    const stroke = section("테두리", { empty: !bd, acts: bd ? null : iconBtn("plus", "테두리 추가", () => { setProp("border", "1px solid #ffffff26", true); renderRight(); }) });
+    if (bd && bm) {
+      let [, bw, bs, bc] = bm;
+      const put = (c) => setProp("border", `${bw || 0}px ${bs} ${bc || "currentColor"}`, c);
+      stroke.append(colorField(bc, (v, c) => { bc = v; put(c); }, { label: "테두리 색" }),
+        h("div", { class: "row" },
+          numField("", bw, (v, c) => { bw = num(v) || "0"; put(c); }, { icon: "border-corners", tip: "두께", unit: "px", step: 1, min: 0 }),
+          selectField("선 모양", bs, [["solid", "실선"], ["dashed", "파선"], ["dotted", "점선"], ["double", "이중선"]], (v) => { bs = v; put(true); }),
+          iconBtn("minus", "테두리 지우기", () => { setProp("border", "", true); renderRight(); })));
+    } else if (bd) stroke.append(h("div", { class: "row" }, textField("", bd, (v, c) => setProp("border", v, c), { code: true, aria: "border 값" }), iconBtn("minus", "테두리 지우기", () => { setProp("border", "", true); renderRight(); })));
+    b.append(stroke);
+
+    // text
+    const fonts = [["", "기본 글꼴"], ...S.model.fonts.map((f) => [`"${f.family}", system-ui, sans-serif`, `${f.family} (에셋)`]),
+      ...["Pretendard", "Inter", "Segoe UI", "Malgun Gothic", "Noto Sans KR", "JetBrains Mono", "D2Coding", "Cascadia Code"].map((f) => [`"${f}", system-ui, sans-serif`, f])];
+    b.append(section("텍스트", {},
+      colorField(getProp("color"), (v, c) => setProp("color", v, c), { label: "글자색", placeholder: "" }),
+      h("div", { class: "row" }, selectField("글꼴", getProp("font-family"), fonts, (v) => setProp("font-family", v, true), { icon: "typography" })),
+      h("div", { class: "grid2", style: { marginTop: "8px" } },
+        selectField("굵기", getProp("font-weight"), [["", "기본 굵기"], ["300", "Light 300"], ["400", "Regular 400"], ["500", "Medium 500"], ["600", "Semibold 600"], ["700", "Bold 700"], ["800", "Extra 800"]], (v) => setProp("font-weight", v, true)),
+        numField("", num(getProp("font-size")), (v, c) => setProp("font-size", px(v), c), { icon: "letter-case", tip: "글자 크기", unit: "px", step: 1, min: 6, placeholder: "기본", base: 13 }),
+        numField("", num(getProp("line-height")), (v, c) => setProp("line-height", v, c), { icon: "line-height", tip: "줄 간격", step: 0.05, min: 0.5, placeholder: "기본", base: 1.5 }),
+        numField("", num(getProp("letter-spacing")), (v, c) => setProp("letter-spacing", px(v), c), { icon: "letter-spacing", tip: "자간", unit: "px", step: 0.1, placeholder: "0" }))));
+
+    // effects
+    const sh = getProp("box-shadow");
+    const shm = sh.match(/^(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px(?:\s+(-?[\d.]+)px)?\s+(.+)$/);
+    const blur = (getProp("backdrop-filter").match(/blur\(([\d.]+)px\)/) || [])[1] || "";
+    const hasBlur = !!getProp("backdrop-filter");
+    const fx = section("효과", {
+      empty: !sh && !hasBlur, acts: h("span", { style: { display: "flex", gap: "2px" } },
+        !sh ? iconBtn("shadow", "그림자 추가", () => { setProp("box-shadow", "0px 4px 16px 0px #00000066", true); renderRight(); }) : null,
+        !hasBlur ? iconBtn("background", "배경 흐림 추가 (유리 효과)", () => { setProp("backdrop-filter", "blur(12px)", true); renderRight(); }) : null),
+    });
+    if (sh && shm) {
+      let [, sx, sy, sb, ss, sc] = shm; ss = ss || "0";
+      const put = (c) => setProp("box-shadow", `${sx}px ${sy}px ${sb}px ${ss}px ${sc}`, c);
+      fx.append(h("div", { class: "sec-h", style: { margin: "4px 0 6px" } }, h("span", { style: { flex: 1 } }, "그림자"), iconBtn("minus", "그림자 지우기", () => { setProp("box-shadow", "", true); renderRight(); })),
+        h("div", { class: "grid2" },
+          numField("X", sx, (v, c) => { sx = num(v) || "0"; put(c); }, { tip: "가로 위치", step: 1 }),
+          numField("Y", sy, (v, c) => { sy = num(v) || "0"; put(c); }, { tip: "세로 위치", step: 1 }),
+          numField("B", sb, (v, c) => { sb = num(v) || "0"; put(c); }, { tip: "흐림", step: 1, min: 0 }),
+          numField("S", ss, (v, c) => { ss = num(v) || "0"; put(c); }, { tip: "퍼짐", step: 1 })),
+        h("div", { class: "row" }, colorField(sc, (v, c) => { sc = v; put(c); }, { label: "그림자 색" })));
+    } else if (sh) fx.append(h("div", { class: "row" }, textField("", sh, (v, c) => setProp("box-shadow", v, c), { code: true, aria: "box-shadow 값" }), iconBtn("minus", "그림자 지우기", () => { setProp("box-shadow", "", true); renderRight(); })));
+    if (hasBlur) {
+      fx.append(h("div", { class: "row" },
+        numField("", blur, (v, c) => setProp("backdrop-filter", num(v) ? `blur(${num(v)}px)` : "blur(0px)", c), { icon: "background", tip: "배경 흐림", unit: "px", step: 1, min: 0 }),
+        iconBtn("minus", "배경 흐림 지우기", () => { setProp("backdrop-filter", "", true); renderRight(); })),
+        h("p", { class: "hint" }, "반투명한 채우기와 함께 쓰면 유리처럼 보여요."));
+    }
+    b.append(fx);
+
+    // advanced
+    const KNOWN = new Set(["background", "border", "border-radius", "padding", "width", "height", "color", "font-family", "font-size", "font-weight", "letter-spacing", "line-height", "box-shadow", "backdrop-filter", "opacity", "display"]);
+    const other = ((cur && cur.props) || []).filter(([p]) => !KNOWN.has(p));
+    const adv = h("section", { class: "sec", "aria-label": "기타 CSS 속성" },
+      h("div", { class: "sec-h" }, h("h3", {}, h("button", { type: "button", "aria-expanded": String(S.advOpen), "aria-controls": "adv-body", "data-fk": "adv-toggle", onclick: () => { S.advOpen = !S.advOpen; persist(); renderRight(); } },
+        ic(S.advOpen ? "chevron-down" : "chevron-right", 12), "기타 CSS 속성", other.length ? h("span", { class: "muted" }, ` ${other.length}`) : null))));
+    if (S.advOpen) {
+      const inner = h("div", { id: "adv-body" });
+      for (const pair of other) {
+        inner.append(h("div", { class: "row" },
+          textField("", pair[0], (v, c) => { if (!c) return; pair[0] = v.trim(); changed(true); renderRight(); }, { code: true, aria: "속성 이름" }),
+          textField("", pair[1], (v, c) => setProp(pair[0], v, c), { code: true, aria: `${pair[0]} 값` }),
+          iconBtn("minus", `${pair[0]} 지우기`, () => { setProp(pair[0], "", true); renderRight(); })));
+      }
+      let np = "", nv = "";
+      const pIn = textField("", "", (v) => { np = v; }, { code: true, aria: "새 속성 이름", placeholder: "속성" });
+      pIn.querySelector("input").setAttribute("list", "cssprops");
+      inner.append(h("div", { class: "row" }, pIn, textField("", "", (v) => { nv = v; }, { code: true, aria: "새 속성 값", placeholder: "값" }),
+        iconBtn("plus", "속성 추가", () => { if (np.trim() && nv.trim()) { setProp(np.trim(), nv, true); renderRight(); } })),
+        h("p", { class: "hint" }, "예: transform, transition, filter, outline, text-shadow. 애니메이션의 @keyframes는 아래 직접 쓴 CSS에 넣어요."));
+      adv.append(inner);
+    }
+    b.append(adv);
+  }
+
+  // ================================================================ drawer
+  function renderDrawerTabs() {
+    const t = $("#drawerTabs");
+    if (!t || !S.model) return;
+    const n = ((S.built && S.built.diagnostics) || []).length;
+    t.innerHTML = "";
+    const tl = tabs("drawer", [["raw", "직접 쓴 CSS"], ["out", "생성된 CSS"], ["problems", "문제", n ? h("span", { class: "badge", "aria-label": `${n}개` }, n) : null]], S.drawerOpen ? S.drawerTab : "",
+      (id) => { S.drawerTab = id; S.drawerOpen = true; persist(); renderDrawerTabs(); renderDrawer(); });
+    tl.style.flex = "1";
+    tl.querySelectorAll("[role=tab]").forEach((x) => { x.addEventListener("click", () => { if (!S.drawerOpen || x.getAttribute("aria-selected") === "true") { S.drawerTab = x.id.replace("tab-drawer-", ""); S.drawerOpen = true; persist(); renderDrawerTabs(); renderDrawer(); } }); });
+    if (!tl.querySelector("[tabindex='0']")) tl.firstChild.setAttribute("tabindex", "0");
+    t.append(tl, iconBtn(S.drawerOpen ? "chevron-down" : "chevron-up", S.drawerOpen ? "아래 패널 접기" : "아래 패널 펼치기", () => { S.drawerOpen = !S.drawerOpen; persist(); renderDrawerTabs(); renderDrawer(); }, { fk: "drawer-toggle" }));
+  }
+  let rawTimer;
+  function renderDrawer() {
+    const d = $("#drawer"), b = $("#drawerBody");
+    if (!d || !S.model) return;
+    d.classList.toggle("closed", !S.drawerOpen);
+    b.innerHTML = "";
+    b.setAttribute("aria-labelledby", `tab-drawer-${S.drawerTab}`);
+    if (!S.drawerOpen) return;
+    if (S.drawerTab === "raw") {
+      const ta = h("textarea", { spellcheck: "false", "aria-label": "직접 쓴 CSS", placeholder: "/* 여기 쓴 CSS는 그대로 테마에 들어가요. @keyframes, @media, 복잡한 셀렉터 등 */" });
+      ta.value = S.model.raw || "";
+      ta.addEventListener("input", () => { S.model.raw = ta.value; renderFrameCss(); clearTimeout(rawTimer); rawTimer = setTimeout(() => changed(true), 350); });
+      ta.addEventListener("keydown", (e) => { if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey) { e.preventDefault(); ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end"); ta.dispatchEvent(new Event("input")); } else if (e.key === "Escape") ta.blur(); });
+      b.append(ta);
+    } else if (S.drawerTab === "out") {
+      const ta = h("textarea", { readonly: true, "aria-label": "생성된 CSS" });
+      ta.value = M.designerCss(S.model) + "\n" + (S.model.raw || "");
+      b.append(ta);
+    } else {
+      const list = h("div", { class: "problems", role: "list" });
+      const ds = (S.built && S.built.diagnostics) || [];
+      if (!ds.length) list.append(h("div", { class: "problem", role: "listitem" }, ic("circle-check", 16), "문제가 없어요"));
+      for (const x of ds) list.append(h("div", { class: "problem " + x.severity, role: "listitem" }, ic(x.severity === "error" ? "alert-circle" : "alert-triangle", 16), h("span", {}, h("span", { class: "sr-only" }, x.severity === "error" ? "오류: " : "경고: "), x.message)));
+      b.append(list);
+    }
+  }
+
+  // ================================================================ keyboard
+  function onKey(e) {
+    const typing = isTyping(e.target);
+    if (e.key === "Escape") {
+      if (pop) { closePop(true); return; }
+      if (menuEl) { closeMenu(true); return; }
+      hideTip();
+      if (!typing && S.sel) { select(null); return; }
+    }
+    if (typing) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === " ") {
+      // Space on a control activates it; anywhere else it is the temporary hand tool.
+      if (e.target.closest && e.target.closest("button,a,summary,[role=tab],[role=radio],[role=treeitem],[role=menuitem],[role=slider],[tabindex]")) return;
+      if (!e.repeat && viewport) viewport.classList.add("space");
+      e.preventDefault();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); flush(); bridge.send({ type: e.shiftKey ? "redo" : "undo" }); return; }
+    if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); flush(); bridge.send({ type: "redo" }); return; }
+    if (mod || e.altKey) return;
+    if (e.shiftKey && e.key === "Enter" && S.sel && !(e.target.closest && e.target.closest("button,[role=treeitem]"))) { e.preventDefault(); const up = ancestry(S.sel)[0]; if (up) select(up.sel, up.el); }
+    else if (e.shiftKey && e.code === "Digit1") { e.preventDefault(); fit(); }
+    else if (e.shiftKey && e.code === "Digit2") { e.preventDefault(); zoomToSelection(); }
+    else if (e.shiftKey && e.code === "Digit0") { e.preventDefault(); zoomCenter(1); }
+    else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomCenter(zk() * 1.25); }
+    else if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomCenter(zk() / 1.25); }
+    else if (e.key === "h" || e.key === "H") setTool("hand");
+    else if (e.key === "v" || e.key === "V") setTool("move");
+  }
+  function onKeyUp(e) { if (e.key === " " && viewport) viewport.classList.remove("space"); }
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", () => { if (viewport) viewport.classList.remove("space"); endPan(); });
+
+  // ================================================================ boot
+  function renderAll() { renderTop(); renderLeft(); renderRight(); renderDrawerTabs(); renderDrawer(); renderToolbar(); drawOverlays(); }
+  document.body.innerHTML = "";
+  document.body.append(
+    h("div", { class: "app" },
+      h("header", { class: "top", id: "top" }),
+      h("nav", { class: "panel left", id: "left", "aria-label": "레이어와 에셋" }),
+      h("main", { class: "center" },
+        h("div", { id: "canvasHost", style: { flex: "1", minHeight: "0", display: "flex", flexDirection: "column" } }),
+        h("section", { class: "drawer" + (S.drawerOpen ? "" : " closed"), id: "drawer", "aria-label": "CSS와 문제" }, h("div", { class: "tabs", id: "drawerTabs" }), h("div", { class: "body", id: "drawerBody", role: "tabpanel" }))),
+      h("aside", { class: "panel right", id: "right", "aria-label": "속성" })),
+    h("datalist", { id: "cssprops" }, ...["transform", "transition", "filter", "outline", "text-shadow", "cursor", "animation", "margin", "gap", "text-transform", "font-style", "text-decoration", "mix-blend-mode", "clip-path", "background-blend-mode", "border-bottom", "border-left", "max-width", "min-height"].map((p) => h("option", { value: p }))),
+    tipEl, toastsEl, liveEl);
+  window.addEventListener("beforeunload", flush);
+  // the user may switch themes inside T3 Code; re-check when they come back to this window
+  let activeAt = 0;
+  window.addEventListener("focus", () => { if (S.model && Date.now() - activeAt > 3000) { activeAt = Date.now(); bridge.send({ type: "active" }); } });
+  bridge.send({ type: "ready" });
+})();

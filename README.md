@@ -1,0 +1,127 @@
+# T3 Theme Studio
+
+A Figma-style GUI editor for T3 Code themes. Every edit shows up in the T3 Code app right away.
+It works as an extension for **Windsurf, VS Code, and Antigravity**, and also runs standalone with no editor.
+
+## How it works
+
+```
+my-theme.t3theme.css  (+ assets/)  ──on every edit──▶  ~/.t3/userdata/themes/my-theme.json
+   GUI designer / code editor         assets inlined as data: URIs   (T3 Code watches this folder → the app repaints)
+```
+
+- The `.t3theme.css` file is the single source of truth. The GUI and the code editor edit the same file.
+- **Asset auto-conversion**: put images or fonts in `assets/` next to the theme file and reference them with `url("./assets/file")`. When the theme is applied they're inlined as `data:` URIs. Only assets you actually use are inlined.
+- Run **Apply to T3 Code** once and that theme becomes the current one. After that, edits apply live.
+
+## Designer (GUI)
+
+Opening a `.t3theme.css` file opens the designer by default. You can also use the editor title-bar button, or **T3 Theme: 디자이너로 열기** (Open in designer). The layout follows Figma.
+
+| Area | What it does |
+| --- | --- |
+| Center canvas | The real T3 Code screen (see [Preview](#preview)) on an infinite canvas you can zoom and pan. Hover shows a blue outline; click selects (corner handles, size badge). Drop an image onto an element and it becomes that element's background. |
+| Bottom toolbar | Move (V) and Hand (H) tools, dark/light preview, zoom menu |
+| Left: Layers | The stable T3 selectors as a grouped tree. A purple dot means the element has styles; dimmed entries aren't in the preview but still apply in the real app. |
+| Left: Assets | Add images and fonts. CSS budget bar (assets, styles, remaining), per-asset inlined size list, and the theme background image (up to 16 MB). |
+| Right: Design | With nothing selected: **base colors**, **presets**, theme name, id, base mode, the **chat background** (solid, gradient, or image), and a short how-to. With an element selected: layer (opacity, corner radius, hide), size and padding, fill, border, text, effects (shadow, background blur), related color roles, and other CSS properties. |
+| Right: Color roles | Search and edit the 61 color roles for the mode you're previewing |
+| Top bar | Undo/redo, sync status, **Apply to T3 Code** (green while T3 Code is using this theme), open as code |
+| Bottom drawer | Hand-written CSS (`@keyframes`, `@media`, complex selectors…), the generated CSS, and Problems |
+
+### Quick start
+1. With nothing selected, the right panel shows **Base colors** (background, accent, text) and **Presets** (T3 default, Dracula, Nord, Tokyo Night, Catppuccin, Gruvbox, One Dark, Rosé Pine, and more). Change those three colors or click a preset, and the other color roles (sidebar, cards, borders, bubbles…) follow. Roles you edited by hand in the Color roles tab stay as they are.
+2. Click anything on the canvas to style it. The path above the selection shows its parents; click one, double-click the canvas, or press **Shift+Enter** to select one level up.
+3. If T3 Code is using a different theme, a banner says so, with a button to apply this one. Once it's applied, the top-bar button turns green (**live**) and every edit shows up in the app right away.
+
+### Preview
+The canvas renders T3 Code's own markup with T3 Code's own stylesheet, applied the same way the app applies a theme (`data-theme-id` on `<html>`, colors as `--app-theme-*` variables, your CSS on top).
+- The stylesheet and its fonts are read from your installed T3 Code (`resources/server.asar`) and cached in `%LOCALAPPDATA%\t3-theme-studio\t3-css`. Nothing from T3 Code's CSS ships with this extension, and the cache refreshes when T3 Code updates. Set `T3_THEME_STUDIO_SERVER_ASAR` to point at a non-standard install.
+- The markup (`media/t3-preview.json`) is a snapshot of a real T3 Code thread with sample text only, taken from a throwaway instance. Rebuild it from a capture with `node tools/build-preview.js`, which strips the machine name, remote images, and editable fields. T3 Code is MIT-licensed, (c) T3 Tools
+- Clicking text inside a user message selects the bubble. Note that the real app styles user text with `.chat-markdown` too, so a `.chat-markdown` rule affects both sides.
+- Without T3 Code installed, the canvas falls back to the built-in mock screen.
+- Not in the snapshot (dimmed in Layers): thread details card, terminal drawer, switch, select, popover, menu, tooltip.
+
+### Fills and gradients
+Click a fill row to open its popover, with **Solid**, **Gradient**, and **Image** tabs.
+- Gradient: pick linear or radial and set the angle. Click the bar to add a color stop. Drag stops or move them with the arrow keys; Delete removes one.
+- Image: pick an asset image or the theme background image, then choose size (cover, contain, tile, original) and position.
+
+### Adjusting numbers
+Drag the icon or letter (W, H, X, Y…) on the left of any number field left or right to change the value. Hold Shift for 10× steps or Alt for 0.1× steps. The ↑/↓ keys inside the field work too. This covers opacity, size, radius, padding, angle, shadow, gradient stop position, and every other number.
+
+### Canvas controls
+| Action | How |
+| --- | --- |
+| Zoom | Ctrl+wheel (around the cursor), `+` / `-` |
+| Pan | Wheel (vertical), Shift+wheel (horizontal), Space+drag, middle-button drag, Hand tool (H) |
+| Zoom to fit | Shift+1 |
+| Zoom to selection | Shift+2 |
+| 100% | Shift+0 |
+| Select the parent element | Shift+Enter, or double-click |
+| Deselect, close popover | Esc |
+| Undo / redo | Ctrl+Z / Ctrl+Shift+Z |
+
+Everything also works from the keyboard: arrow keys move through, expand, and collapse the layer tree, and switch tabs and toggles.
+
+File structure: header (`@id`, `@name`, `@appearance`) → color blocks → `@designer-start … @designer-end` (managed by the GUI) → hand-written CSS (preserved exactly as written).
+
+## Usage
+
+### In an editor
+1. Command palette → **T3 Theme: 새 테마 만들기** (New theme) → the designer opens.
+2. Click elements, style them, drop in assets.
+3. Press **Apply to T3 Code** once. Every edit after that is live, even without saving.
+
+Other commands: 기존 테마 가져오기 (import an existing theme from JSON), 배경 이미지 설정 (set background image), 코드로 열기 (open as code), 미리보기 (preview, code-mode only), 내장 테마로 되돌리기 (revert to a built-in theme), 테마 폴더 열기 (open the themes folder).
+Settings: `t3ThemeStudio.openIn` (designer | text), `liveSync`, `themesDir`, `cliPath`.
+
+### Standalone (no editor)
+```
+npm install          # once: installs Electron (dev dependency)
+node studio.js my-theme.t3theme.css
+```
+The designer opens as a **desktop app** (Electron) with its own window and taskbar icon. If Electron isn't installed, it opens in your default browser instead.
+
+The app starts on a **home screen** (a small file manager), and every theme you open gets its own **tab** in the title bar, like Figma.
+- **Recent files**: themes you opened in the app, newest first.
+- **My themes folder**: `.t3theme.css` files in your work folder (`~/T3Themes` by default). New themes are saved here.
+- **T3 Code themes**: what T3 Code has installed. Click one to edit it. If no edit file exists yet, one is made in your work folder from the installed JSON.
+- Cards show a small preview drawn from the theme's own colors. Switch to list view with the buttons beside the search box. Right-click a card (or use its ⋯ button) to open, duplicate, apply, show in folder, move to the trash, or remove it from recents.
+- The bottom of the sidebar shows which theme T3 Code is using right now.
+- Open tabs are restored the next time you start the app.
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+N / Ctrl+T | New theme (name, dark/light, starting preset) |
+| Ctrl+O | Open a file |
+| Ctrl+W | Close the current tab (pending edits are saved first) |
+| Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PageDown / PageUp | Next / previous tab |
+| Ctrl+1 … Ctrl+8 | Go to a tab (1 is Home); Ctrl+9 goes to the last tab |
+| Ctrl+F | Search on the home screen |
+
+Opening a second copy of the app (or dragging a file onto the exe) opens the file as a new tab in the window that is already running.
+
+The designer server runs inside the app and listens on 127.0.0.1 only, behind a random token. Edits to the same file from another editor sync both ways.
+Options: `--themes-dir DIR`, `--work-dir DIR` (where new themes go; default `~/T3Themes`), `--state-file PATH` (recent-files list), `--port N`, `--cli PATH` (path to the t3 CLI), `--browser` (default browser instead of the app), `--no-open` (server only; prints the URL).
+In the app, Ctrl+Shift+I opens DevTools and Ctrl+R reloads.
+
+#### Windows app (exe)
+```
+npm run dist
+```
+Builds two files into `dist/`:
+- `T3-Theme-Studio-<version>-portable.exe`: runs directly with nothing to install. It unpacks itself on every launch, so the first window takes a few seconds.
+- `T3-Theme-Studio-Setup-<version>.exe`: installs per user (no admin), with Start menu and desktop shortcuts. Starts faster than the portable exe.
+
+Neither needs Node or npm on the machine that runs it. You can drag a `.t3theme.css` file onto the exe, or pass it as an argument; the same options as `studio.js` work. The exe isn't code-signed, so Windows SmartScreen may warn on first launch (More info → Run anyway). `npm run dist:dir` builds an unpacked folder only (`dist/win-unpacked`), which is quicker for testing.
+
+Icon: `media/icon.svg` (and `icon-small.svg` for 32px and below) is the source. Rebuild the PNG/ICO with `npm run build:icons`.
+
+## Rules enforced by the app
+- `@id`: lowercase letters, digits, and hyphens only; built-in theme names aren't allowed.
+- Color roles take literal colors only (`#hex`, `rgb()`, `oklch()`…).
+- Blocked: `@import`, `image-set()`, `src()`, and external `url()` (use `assets/` instead).
+- Total CSS (after asset inlining) is capped at 100,000 chars. A theme file is at most about 600 KB, and the app loads at most 32 themes.
+  → Use small SVG/WebP images and subset fonts with unused glyphs removed. Put large photos in the **theme background image** instead.
+- The terminal text, file tree, and diff internals can't be changed with CSS; use color roles for those.
