@@ -66,6 +66,8 @@ function uploadGitHub() {
   console.log(`\nGitHub Release ${tag} 에 올리는 중…`);
   if (quiet("gh", ["release", "view", tag, "--json", "tagName"]) !== null) {
     run("gh", ["release", "upload", tag, ...files, "--clobber"]);
+    // gh create publishes only after its uploads; an interrupted run leaves a draft behind
+    run("gh", ["release", "edit", tag, "--draft=false"]);
   } else {
     // tag the commit that was built, if GitHub has it; otherwise gh tags the default branch
     const head = quiet("git", ["rev-parse", "HEAD"]);
