@@ -125,3 +125,10 @@ Icon: `media/icon.svg` (and `icon-small.svg` for 32px and below) is the source. 
 - Total CSS (after asset inlining) is capped at 100,000 chars. A theme file is at most about 600 KB, and the app loads at most 32 themes.
   → Use small SVG/WebP images and subset fonts with unused glyphs removed. Put large photos in the **theme background image** instead.
 - The terminal text, file tree, and diff internals can't be changed with CSS; use color roles for those.
+
+## Release
+1. Bump `version` in `package.json` and commit.
+2. Tag and push: `git tag v0.7.2 && git push origin v0.7.2`
+3. GitHub Actions (`.github/workflows/release.yml`) runs the tests, builds the installer, the portable exe and the `.vsix` on Windows, and publishes them as a GitHub Release. The tag must match the version in `package.json`.
+
+Run the workflow by hand (Actions → Release → Run workflow) to get the same files as a build artifact without making a release. Local builds: `npm run dist` (exe) and `npm run vsix` (extension).
