@@ -1,0 +1,113 @@
+<style id="mock-base">
+  :root { color-scheme: dark; }
+  :root:not(.dark) { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { font: 13px/1.5 "Segoe UI", "Malgun Gothic", system-ui, sans-serif; background: var(--t3r-chrome); color: var(--foreground); }
+  .app { display: flex; height: 100%; }
+  [data-slot="sidebar"] { width: 248px; flex: none; border-right: 1px solid var(--sidebar-border); background: var(--sidebar); color: var(--sidebar-foreground); display: flex; flex-direction: column; }
+  [data-slot="sidebar-inner"] { padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; }
+  .side-top { display: flex; align-items: center; gap: 8px; padding: 2px 8px 10px; font-weight: 600; }
+  .side-top .sp { margin-left: auto; display: flex; gap: 8px; color: var(--sidebar-muted-foreground); }
+  .search { margin: 0 2px 10px; padding: 5px 9px; border-radius: 8px; background: var(--sidebar-control-surface); color: var(--sidebar-muted-foreground); display: flex; gap: 6px; align-items: center; }
+  .proj { display: flex; align-items: center; gap: 8px; padding: 6px 8px; color: var(--sidebar-muted-foreground); font-size: 12px; }
+  [data-slot="project-monogram"] { width: 18px; height: 18px; border-radius: 5px; background: var(--t3r-accent); color: var(--t3r-accentForeground); display: grid; place-items: center; font-size: 9px; font-weight: 700; }
+  [data-thread-item] { padding: 6px 10px; border-radius: 8px; color: var(--sidebar-foreground); }
+  [data-thread-item]:hover { background: var(--sidebar-row-hover); }
+  [data-thread-item][data-active] { background: var(--sidebar-row-selected); }
+  [data-thread-item] small { display: block; color: var(--sidebar-muted-foreground); font-size: 11px; }
+  .side-foot { margin-top: auto; display: flex; gap: 12px; padding: 8px; color: var(--sidebar-muted-foreground); }
+  .main { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  [data-chat-header] { height: 42px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--t3r-toolbarBorder); background: var(--t3r-toolbar); color: var(--t3r-toolbarForeground); }
+  [data-chat-header] .crumb { color: var(--muted-foreground); }
+  [data-chat-header] .right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  [data-workspace-area="conversation"] { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--background); }
+  .messages-timeline-scroll { flex: 1; overflow: auto; padding: 22px 0; }
+  .col { max-width: 720px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; gap: 16px; }
+  [data-message-role="user"] { display: flex; justify-content: flex-end; }
+  [data-user-message-bubble] { background: var(--message); color: var(--message-foreground); padding: 8px 13px; border-radius: 16px; max-width: 75%; }
+  .chat-markdown { color: var(--foreground); }
+  .chat-markdown p { margin: 0 0 8px; }
+  .chat-markdown ul { margin: 0 0 8px; padding-left: 20px; }
+  .chat-markdown code { background: var(--t3r-codeBackground); color: var(--t3r-codeForeground); padding: 1px 5px; border-radius: 4px; font-family: Consolas, monospace; font-size: 12px; }
+  .chat-markdown-codeblock { background: var(--t3r-codeBackground); color: var(--t3r-codeForeground); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font: 12px/1.55 Consolas, monospace; white-space: pre; overflow: auto; margin-bottom: 8px; }
+  .chat-markdown a { color: var(--t3r-accent); text-decoration: none; }
+  mark.m { background: var(--t3r-searchMatchBackground); color: var(--t3r-searchMatchForeground); border-radius: 2px; }
+  mark.ma { background: var(--t3r-searchMatchActiveBackground); color: var(--t3r-searchMatchActiveForeground); border-radius: 2px; }
+  [data-timeline-row-kind="work"] { color: var(--muted-foreground); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+  [data-thread-details-card] { border: 1px solid var(--border); background: var(--card); color: var(--card-foreground); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+  .err { background: var(--error-surface); color: var(--error-foreground); }
+  .warn { background: var(--warning-surface); color: var(--warning-foreground); }
+  .upd { background: var(--update-surface); color: var(--update-foreground); }
+  .acc { background: var(--t3r-accent); color: var(--t3r-accentForeground); }
+  .sec { background: var(--secondary); color: var(--secondary-foreground); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  [data-chat-composer-form] { padding: 8px 24px 16px; }
+  [data-slot="composer-host"] { max-width: 720px; margin: 0 auto; border: 1px solid var(--input); background: var(--surface-raised); border-radius: 18px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .composer-tiptap { color: var(--placeholder); min-height: 22px; }
+  .composer-row { display: flex; align-items: center; gap: 10px; color: var(--icon-muted); font-size: 12px; }
+  .composer-row .send { margin-left: auto; width: 28px; height: 28px; border-radius: 999px; border: 0; background: var(--primary); color: var(--primary-foreground); display: grid; place-items: center; }
+  [data-slot="button"] { border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground); border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12px; }
+  [data-slot="input"] { border: 1px solid var(--input); background: transparent; color: var(--foreground); border-radius: 8px; padding: 3px 8px; font: inherit; font-size: 12px; width: 130px; }
+  [data-slot="select-trigger"] { border: 1px solid var(--input); border-radius: 8px; padding: 3px 8px; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; color: var(--foreground); }
+  [data-slot="switch"] { width: 30px; height: 17px; border-radius: 999px; background: var(--t3r-accent); position: relative; display: inline-block; }
+  [data-slot="switch"]::after { content: ""; position: absolute; right: 2px; top: 2px; width: 13px; height: 13px; border-radius: 999px; background: var(--t3r-accentForeground); }
+  [data-slot="tooltip-popup"] { display: inline-block; white-space: nowrap; background: var(--foreground); color: var(--background); font-size: 11px; padding: 2px 7px; border-radius: 6px; }
+  [data-slot="popover-popup"], [data-slot="menu-popup"] { background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: 10px; padding: 5px; box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 12px; }
+  [data-slot="menu-popup"] { position: absolute; right: 18px; bottom: 10px; width: 150px; z-index: 5; padding: 3px; }
+  [data-slot="menu-popup"] .mi { padding: 2px 8px; }
+  .mi { padding: 5px 8px; border-radius: 6px; } .mi.hl { background: var(--t3r-accentSurface); color: var(--t3r-accentSurfaceForeground); }
+  [data-thread-terminal-drawer] { height: 96px; flex: none; border-top: 1px solid var(--border); background: var(--t3r-terminalBackground); color: var(--t3r-terminalForeground); font: 12px/1.5 Consolas, monospace; padding: 8px 14px; }
+  [data-thread-terminal-drawer] .sel { background: var(--t3r-terminalSelection); }
+  [data-thread-terminal-drawer] .cur { background: var(--t3r-terminalCursor); color: var(--t3r-terminalBackground); }
+  svg.lucide { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; flex: none; }
+  .focusdemo { outline: 2px solid var(--ring); outline-offset: 1px; }
+</style>
+<!--BODY-->
+<div class="app">
+  <aside data-slot="sidebar"><div data-slot="sidebar-inner">
+    <div class="side-top">T3 Code <span class="sp"><svg class="lucide" viewBox="0 0 24 24"><path d="M3 12h18M12 3v18"/></svg></span></div>
+    <div class="search"><svg class="lucide" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>검색</div>
+    <div class="proj"><span data-slot="project-monogram">RB</span>ras-bot</div>
+    <div data-thread-item data-active>테마 마개조 작업<small>방금</small></div>
+    <div data-thread-item>API 에러 핸들링<small>2시간 전</small></div>
+    <div data-thread-item>디스코드 테스트<small>어제</small></div>
+    <div class="proj"><span data-slot="project-monogram">HS</span>homeserver</div>
+    <div data-thread-item>n8n 워크플로 정리<small>3일 전</small></div>
+    <div data-slot="popover-popup" style="margin-top:auto"><div class="mi">계정</div><div class="mi hl">외관</div><div class="mi">로그아웃</div></div>
+    <div class="side-foot"><svg class="lucide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><svg class="lucide" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg></div>
+  </div></aside>
+  <section class="main">
+    <header data-chat-header>
+      <span class="crumb">ras-bot /</span><b>테마 마개조 작업</b>
+      <span class="right"><span data-slot="tooltip-popup">⌘K 명령</span><button data-slot="button">공유</button></span>
+    </header>
+    <div data-slot="menu-popup"><div class="mi">이름 변경</div><div class="mi hl">고정</div><div class="mi">보관</div></div>
+    <div data-workspace-area="conversation">
+      <div class="messages-timeline-scroll"><div class="col">
+        <div data-timeline-row-kind="message" data-message-role="user"><div data-user-message-bubble>사이드바 좀 더 어둡게, 말풍선은 둥글게 해줘</div></div>
+        <div data-timeline-row-kind="work"><svg class="lucide" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>theme.t3theme.css 수정함 · 2 파일</div>
+        <div data-timeline-row-kind="message" data-message-role="assistant"><div class="chat-markdown">
+          <p>좋아요. <code>[data-user-message-bubble]</code> 의 <a>border-radius</a>를 키웠어요. 검색 <mark class="m">하이라이트</mark>, <mark class="ma">현재 결과</mark>.</p>
+          <ul><li>사이드바 배경을 한 단계 어둡게</li><li>말풍선 모서리 20px</li></ul>
+          <div class="chat-markdown-codeblock">[data-user-message-bubble] {
+  border-radius: 20px !important;
+}</div>
+        </div></div>
+        <div data-timeline-row-kind="message" data-message-role="user"><div data-user-message-bubble>좋다! 코드블록도 맞춰줘</div></div>
+        <div data-thread-details-card>
+          <b>스레드 상세</b>
+          <div class="chips"><span class="chip acc">accent</span><span class="chip sec">secondary</span><span class="chip err">error</span><span class="chip warn">warning</span><span class="chip upd">update</span></div>
+          <div class="row"><input data-slot="input" value="텍스트 입력"><span data-slot="select-trigger">모델 선택 ▾</span><span data-slot="switch"></span><button data-slot="button" class="focusdemo">focus</button></div>
+        </div>
+      </div></div>
+      <form data-chat-composer-form><div data-slot="composer-host">
+        <div class="composer-tiptap">무엇이든 물어보세요. @ 파일, $ 스킬, / 명령</div>
+        <div class="composer-row"><svg class="lucide" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>4 Neon High<button class="send" type="button"><svg class="lucide" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+      </div></form>
+      <div data-thread-terminal-drawer>PS C:\ras-bot&gt; npm run <span class="sel">dev</span><span class="cur">&nbsp;</span><br><span style="opacity:.7">ready in 312ms</span></div>
+    </div>
+  </section>
+</div>
