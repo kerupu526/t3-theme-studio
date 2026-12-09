@@ -14,3 +14,5 @@ dist/**
 .gitattributes
 README.en.md
 HANDOFF.md
+AGENTS.md
+CLAUDE.md
