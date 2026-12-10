@@ -1,6 +1,6 @@
 [package]
 name = "t3-theme-studio"
-version = "1.0.2"
+version = "1.0.3"
 description = "Figma-style designer for T3 Code themes"
 authors = ["kerupu526"]
 license = "MIT"

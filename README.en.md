@@ -31,6 +31,13 @@ To update later, run the new `Setup` file over your existing install. If an olde
 - Microsoft Edge WebView2 runtime (already included in Windows 11 and recent Windows 10; the installer downloads it if missing)
 - **T3 Code** (needed to apply themes for real; without it, the app still opens with a built-in mock preview)
 
+### macOS and Linux (preview)
+
+Starting with 1.0.3, each Release also has macOS and Linux files. They are previews that haven't been tested as much as the Windows build, so please report anything odd in [Issues](https://github.com/kerupu526/t3-theme-studio/issues).
+
+- **macOS (Apple silicon)**: open `T3-Theme-Studio-<version>-macos-arm64.dmg` and drag the app into **Applications**. The app isn't code-signed, so if macOS says it "is damaged and can't be opened", run `xattr -cr "/Applications/T3 Theme Studio.app"` in Terminal and open it again. There is no Intel Mac build yet.
+- **Linux (x86_64)**: download `T3-Theme-Studio-<version>-linux-x86_64.AppImage`, make it executable with `chmod +x`, and run it. On Debian or Ubuntu you can install the `.deb` instead.
+
 ## First 5 minutes
 
 ### 1. Create a new theme
