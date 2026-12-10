@@ -1722,11 +1722,18 @@
     window.addEventListener("pagehide", () => chan.post({ type: "bye" }));
   } else {
     let byeTimer = null;
+    // in the desktop app window.close() only drops the webview and leaves an empty window, so the window goes
+    // (src-tauri/capabilities/panel.json)
+    const closeSelf = () => {
+      const tw = window.__TAURI__ && window.__TAURI__.window;
+      if (tw) tw.getCurrentWindow().destroy().catch(() => window.close());
+      else window.close();
+    };
     chan.on((m) => {
       if (m.type === "main") { clearTimeout(byeTimer); byeTimer = null; }
-      else if (m.type === "bye") { clearTimeout(byeTimer); byeTimer = setTimeout(() => window.close(), 2500); }   // unless it was only a reload
+      else if (m.type === "bye") { clearTimeout(byeTimer); byeTimer = setTimeout(closeSelf, 2500); }   // unless it was only a reload
       else if (m.type === "sel") { S.sel = m.sel; S.selMode = m.mode || "all"; }
-      else if (m.type === "close" && m.tab === PANEL) window.close();
+      else if (m.type === "close" && m.tab === PANEL) closeSelf();
       else if (m.type === "focus" && m.tab === PANEL) window.focus();
       else if (m.type === "reveal" && hostsCode()) openCode(m.offset);
     });
@@ -1736,7 +1743,7 @@
     hb(); setInterval(hb, 1000);
     window.addEventListener("pagehide", () => { if (codeEd) codeEd.flush(); flush(); chan.post({ type: "gone", tab: PANEL }); });
     // the desktop app asks first when its close button is pressed (src-tauri/src/app.rs)
-    window.__t3panelClose = () => { if (codeEd) codeEd.flush(); flush(); chan.post({ type: "gone", tab: PANEL }); setTimeout(() => window.close(), 30); };
+    window.__t3panelClose = () => { if (codeEd) codeEd.flush(); flush(); chan.post({ type: "gone", tab: PANEL }); setTimeout(closeSelf, 30); };
   }
 
   // ---------------------------------------------------------------- tab drag (HTML drag and drop, so it also works across windows)
