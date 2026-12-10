@@ -678,7 +678,7 @@
         select(t.sel);
         setProp("background", `url("./assets/${img}") center / cover no-repeat`, true);
         renderRight();
-        toast(`${img}을(를) ${LABEL[t.sel] || t.sel} 배경으로 넣었어요`);
+        toast(`${img}을(를) ${LABEL[t.sel] || t.sel} 배경으로 넣었습니다`);
       });
     });
   }
@@ -885,8 +885,8 @@
     host.innerHTML = "";
     if (bannerDismissed || S.active === undefined || isLive() || !S.model) return;
     const msg = S.active
-      ? h("span", {}, "지금 T3 Code는 ", h("b", {}, S.active), " 테마를 쓰고 있어서, 여기서 고친 게 앱에는 안 보여요.")
-      : h("span", {}, "이 테마를 T3 Code에 적용하면 고치는 대로 앱에 바로 보여요.");
+      ? h("span", {}, "지금 T3 Code는 ", h("b", {}, S.active), " 테마를 쓰고 있어서, 여기서 고친 내용이 앱에는 보이지 않습니다.")
+      : h("span", {}, "이 테마를 T3 Code에 적용하면 고치는 대로 앱에 바로 보입니다.");
     host.append(h("div", { class: "banner", role: "status" }, ic("alert-circle", 16), msg,
       h("button", { type: "button", class: "btn primary small", onclick: (e) => doApply(e.currentTarget) }, ic("rocket", 14), "이 테마 적용"),
       iconBtn("x", "닫기", () => { bannerDismissed = true; renderBanner(); }, { size: 14 })));
@@ -977,11 +977,11 @@
   async function uploadFiles(files) {
     const names = [];
     for (const f of files) {
-      if (f.size > 8 * 1024 * 1024) { toast(`${f.name}은(는) 8MB가 넘어요. 큰 사진은 테마 배경 이미지로 넣어 주세요`, "err"); continue; }
+      if (f.size > 8 * 1024 * 1024) { toast(`${f.name}은(는) 8MB가 넘습니다. 큰 사진은 테마 배경 이미지로 넣어 주세요`, "err"); continue; }
       const res = await request({ type: "addAsset", name: f.name, data: await readB64(f) });
       if (res && res.added) names.push(res.added);
     }
-    if (names.length) toast(`에셋 ${names.length}개를 추가했어요`);
+    if (names.length) toast(`에셋 ${names.length}개를 추가했습니다`);
     return names;
   }
   function pickFiles(accept, onFiles, multiple = true) {
@@ -1020,7 +1020,7 @@
         h("span", { style: { "--c": "var(--purple)" } }, `에셋 ${st.assetChars.toLocaleString()}`),
         h("span", { style: { "--c": "var(--blue)" } }, `스타일 ${Math.max(0, st.cssChars - st.assetChars).toLocaleString()}`),
         h("span", { style: { "--c": "#4a4a4a" } }, `남음 ${left.toLocaleString()}`)),
-      st.cssChars > st.limit * 0.8 ? h("p", { class: "hint", style: { color: "var(--warn)" } }, "한도에 가까워요. 큰 이미지는 WebP로 줄이거나 테마 배경 이미지로 옮기세요.") : null));
+      st.cssChars > st.limit * 0.8 ? h("p", { class: "hint", style: { color: "var(--warn)" } }, "한도에 가깝습니다. 큰 이미지는 WebP로 줄이거나 테마 배경 이미지로 옮겨 주세요.") : null));
 
     // assets (Tremor BarList)
     const list = S.assets.map((a) => ({ ...a, used: usedChars(a.name) })).sort((x, y) => (y.used - x.used) || (y.size - x.size));
@@ -1031,12 +1031,12 @@
       if (a.kind === "font") ensureUiFont(a);
       const fam = S.model.fonts.find((f) => f.src === a.rel);
       const acts = [];
-      if (a.kind === "image") acts.push(iconBtn("brush", S.sel ? "선택한 요소의 채우기로 쓰기" : "요소를 먼저 선택하세요", () => { setProp("background", `url("${a.rel}") center / cover no-repeat`, true); renderRight(); }, { disabled: !S.sel, size: 14 }));
+      if (a.kind === "image") acts.push(iconBtn("brush", S.sel ? "선택한 요소의 채우기로 쓰기" : "요소를 먼저 선택해 주세요", () => { setProp("background", `url("${a.rel}") center / cover no-repeat`, true); renderRight(); }, { disabled: !S.sel, size: 14 }));
       if (a.kind === "font") acts.push(fam
-        ? iconBtn("letter-case", S.sel ? `${fam.family} 글꼴 적용` : "요소를 먼저 선택하세요", () => { setProp("font-family", `"${fam.family}", system-ui, sans-serif`, true); renderRight(); }, { disabled: !S.sel, size: 14 })
+        ? iconBtn("letter-case", S.sel ? `${fam.family} 글꼴 적용` : "요소를 먼저 선택해 주세요", () => { setProp("font-family", `"${fam.family}", system-ui, sans-serif`, true); renderRight(); }, { disabled: !S.sel, size: 14 })
         : iconBtn("file-typography", "글꼴로 등록", () => { S.model.fonts.push({ family: a.name.replace(/\.[^.]+$/, ""), src: a.rel }); changed(true); renderLeftBody(); renderRight(); }, { size: 14 }));
       acts.push(iconBtn("trash", "에셋 삭제", () => {
-        if (a.used && !confirm(`${a.name}은(는) 테마에서 쓰는 중이에요. 지우면 그 부분이 비어요. 지울까요?`)) return;
+        if (a.used && !confirm(`${a.name}은(는) 테마에서 쓰는 중입니다. 지우면 그 부분이 비게 됩니다. 지우시겠습니까?`)) return;
         if (fam) { S.model.fonts = S.model.fonts.filter((f) => f.src !== a.rel); changed(true); }
         bridge.send({ type: "deleteAsset", name: a.name });
       }, { size: 14 }));
@@ -1053,8 +1053,8 @@
     const BG_EXT = /\.(jpe?g|png|webp)$/i;
     const setBg = async (f) => {
       if (!f) return;
-      if (!BG_EXT.test(f.name)) { toast("배경 이미지는 JPG, PNG, WebP만 쓸 수 있어요", "err"); return; }
-      if (f.size > 16 * 1024 * 1024) { toast("배경 이미지는 16MB까지 쓸 수 있어요", "err"); return; }
+      if (!BG_EXT.test(f.name)) { toast("배경 이미지는 JPG, PNG, WebP만 쓸 수 있습니다", "err"); return; }
+      if (f.size > 16 * 1024 * 1024) { toast("배경 이미지는 16MB까지 쓸 수 있습니다", "err"); return; }
       bridge.send({ type: "setBackground", name: f.name, data: await readB64(f) });
     };
     const pickBg = () => pickFiles(".jpg,.jpeg,.png,.webp", ([f]) => setBg(f), false);
@@ -1352,7 +1352,7 @@
       }
     }
     function renderGradient(g) {
-      if (!g) { body.append(h("p", { class: "hint" }, "그라데이션을 읽지 못했어요.")); return; }
+      if (!g) { body.append(h("p", { class: "hint" }, "그라데이션을 읽지 못했습니다.")); return; }
       st.stop = clamp(st.stop, 0, g.stops.length - 1);
       const commit = (c) => api.set(gradientCss(g), c);
       const preview = () => { bar.style.setProperty("--g", `linear-gradient(90deg, ${stopsCss(g)})`); };
@@ -1461,7 +1461,7 @@
     S.model.colors[m] = pal;
     changed(true);
     renderRight();
-    toast(`'${p.name}' 색을 ${modeName(m)} 모드에 입혔어요. Ctrl+Z로 되돌릴 수 있어요`);
+    toast(`'${p.name}' 색을 ${modeName(m)} 모드에 입혔습니다. Ctrl+Z로 되돌릴 수 있습니다`);
   }
   function baseColorsSection() {
     const m = mode();
@@ -1471,7 +1471,7 @@
     return section(`기본 색 (${modeName(m)})`, {
       acts: iconBtn("refresh", "나머지 색을 모두 이 세 색에 맞춰 다시 만들기 (직접 고친 색도 덮어써요)", () => {
         const pal = M.derivePalette(currentBase(m), DATA.STOCK[m]);
-        if (pal) { S.model.colors[m] = pal; changed(true); renderRight(); toast("세 가지 기본 색으로 전체 색을 다시 맞췄어요"); }
+        if (pal) { S.model.colors[m] = pal; changed(true); renderRight(); toast("세 가지 기본 색으로 전체 색을 다시 맞췄습니다"); }
       }, { size: 14 }),
     },
     row("canvas", "배경", "앱 배경 (canvas)"),
@@ -1762,7 +1762,7 @@
     // monitor with negative coordinates), a browser popup moves itself there
     u.searchParams.set("at", `${x},${y}`);
     const win = window.open(u.href, `t3ts-${STATE_KEY}-${t}`, `popup=yes,width=${w},height=${hh}`);
-    if (!win) { toast("새 창을 열지 못했어요", "err"); return; }
+    if (!win) { toast("새 창을 열지 못했습니다", "err"); return; }
     S.home[t] = S.place[t]; S.place[t] = "window"; seen[t] = Date.now();
     persist(); renderDocks(); renderTop();
   }
@@ -1880,7 +1880,7 @@
         let d = null;
         try { d = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)); } catch {}
         hideDropZones();
-        if (!d || d.key !== dragKey || !TAB_NAME[d.tab]) { if (d) toast("다른 테마의 탭은 여기에 넣을 수 없어요", "err"); return; }
+        if (!d || d.key !== dragKey || !TAB_NAME[d.tab]) { if (d) toast("다른 테마의 탭은 여기에 넣을 수 없습니다", "err"); return; }
         dragging = null;
         moveTab(d.tab, where, { x: e.screenX, y: e.screenY });
       });
@@ -1954,7 +1954,7 @@
       hideDropZones();
       let d = null;
       try { d = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)); } catch {}
-      if (!d || d.key !== dragKey || !TAB_NAME[d.tab]) { if (d) toast("다른 테마의 탭은 여기에 넣을 수 없어요", "err"); return; }
+      if (!d || d.key !== dragKey || !TAB_NAME[d.tab]) { if (d) toast("다른 테마의 탭은 여기에 넣을 수 없습니다", "err"); return; }
       dragging = null;
       const own = row.querySelector("[role=tab].dragging");
       if (own) {
@@ -2100,7 +2100,7 @@
   function renderProblems(b) {
     const list = h("div", { class: "problems", role: "list" });
     const ds = (S.built && S.built.diagnostics) || [];
-    if (!ds.length) list.append(h("div", { class: "problem", role: "listitem" }, ic("circle-check", 16), "문제가 없어요"));
+    if (!ds.length) list.append(h("div", { class: "problem", role: "listitem" }, ic("circle-check", 16), "문제가 없습니다"));
     for (const x of ds) list.append(h("div", { class: "problem " + x.severity, role: "listitem" }, ic(x.severity === "error" ? "alert-circle" : "alert-triangle", 16), h("span", {}, h("span", { class: "sr-only" }, x.severity === "error" ? "오류: " : "경고: "), x.message),
       typeof x.start === "number" ? h("button", { type: "button", class: "btn ghost small", onclick: () => openCode(x.start) }, "코드에서 보기") : null));
     b.append(list);

@@ -287,7 +287,7 @@ impl Studio {
             }
             // the code panel: the whole file as typed
             "POST /api/text" => {
-                let Some(Value::String(text)) = b.get("text") else { return Err("text가 없어요".into()) };
+                let Some(Value::String(text)) = b.get("text") else { return Err("text가 없습니다".into()) };
                 let mut st = s.state.lock().unwrap();
                 s.set_text(&mut st, text.clone(), true, b.get("client").unwrap_or(&Value::Null))?;
                 Ok(s.state_msg(&st, "model"))
@@ -308,7 +308,7 @@ impl Studio {
             "POST /api/bg" => {
                 let id = s.state.lock().unwrap().last.id.clone();
                 host::set_background(&s.themes_dir, &id, &js_str(b.get("name")), &b64(b.get("data")))?;
-                s.broadcast(&json!({ "type": "toast", "text": "테마 배경 이미지를 저장했어요" }));
+                s.broadcast(&json!({ "type": "toast", "text": "테마 배경 이미지를 저장했습니다" }));
                 // the other pages of this file (a panel window set it, the designer's canvas shows it)
                 s.broadcast(&json!({ "type": "bg", "bgUrl": s.bg_url(&id) }));
                 Ok(json!({ "type": "bg", "bgUrl": s.bg_url(&id) }))
@@ -325,13 +325,13 @@ impl Studio {
                     (st.last.ok, st.last.id.clone(), st.last.analysis.model.meta.name.clone())
                 };
                 if !ok {
-                    return Err("오류를 먼저 고쳐야 적용할 수 있어요".into());
+                    return Err("오류를 먼저 고쳐야 적용할 수 있습니다".into());
                 }
                 host::run_cli(&["theme", "set", &id], s.cli.as_deref()).await?;
                 s.state.lock().unwrap().active = Some(Value::from(id.clone()));
                 s.broadcast(&json!({ "type": "active", "active": id }));
                 let label = if name.is_empty() { id.clone() } else { name };
-                Ok(json!({ "type": "toast", "text": format!("T3 Code 테마를 '{}'(으)로 바꿨어요", label) }))
+                Ok(json!({ "type": "toast", "text": format!("T3 Code 테마를 '{}'(으)로 바꿨습니다", label) }))
             }
             "POST /api/active" => {
                 let a = host::active_theme(s.cli.as_deref()).await.map(Value::from).unwrap_or(Value::Null);
@@ -340,7 +340,7 @@ impl Studio {
             }
             "POST /api/undo" => {
                 let mut st = s.state.lock().unwrap();
-                let Some(prev) = st.undo.pop() else { return Ok(json!({ "type": "toast", "text": "더 되돌릴 게 없어요" })) };
+                let Some(prev) = st.undo.pop() else { return Ok(json!({ "type": "toast", "text": "더 되돌릴 작업이 없습니다" })) };
                 let cur = st.text.clone();
                 st.redo.push(cur);
                 s.set_text(&mut st, prev, false, b.get("client").unwrap_or(&Value::Null))?;
@@ -348,7 +348,7 @@ impl Studio {
             }
             "POST /api/redo" => {
                 let mut st = s.state.lock().unwrap();
-                let Some(next) = st.redo.pop() else { return Ok(json!({ "type": "toast", "text": "다시 실행할 게 없어요" })) };
+                let Some(next) = st.redo.pop() else { return Ok(json!({ "type": "toast", "text": "다시 실행할 작업이 없습니다" })) };
                 let cur = st.text.clone();
                 st.undo.push(cur);
                 s.set_text(&mut st, next, false, b.get("client").unwrap_or(&Value::Null))?;
@@ -402,7 +402,7 @@ impl Studio {
     pub async fn handle(self: Arc<Self>, method: Method, uri: Uri, rel: &str, headers: HeaderMap, body: Body) -> Response {
         if method == Method::GET && rel == "/" {
             if http::query_param(&uri, "t").as_deref() != Some(self.token.as_str()) {
-                return send(StatusCode::FORBIDDEN, "토큰이 필요해요. 터미널에 표시된 주소로 여세요.", http::TEXT);
+                return send(StatusCode::FORBIDDEN, "토큰이 필요합니다. 터미널에 표시된 주소로 열어 주세요.", http::TEXT);
             }
             return send(StatusCode::OK, page::designer_html(&self.token), http::HTML);
         }

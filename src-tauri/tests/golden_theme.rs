@@ -77,6 +77,43 @@ fn diff(path: &str, got: &Value, want: &Value) -> Option<String> {
     }
 }
 
+/// 1.0 reworded the check messages (해요체 → 합니다체). The golden files keep 0.8's text, so the same
+/// rewording is applied to their messages before comparing; everything else still has to match exactly.
+const THEME_REWORD: &[(&str, &str)] = &[
+    ("허용되지 않아요", "허용되지 않습니다"),
+    ("(url()을 쓰세요)", "(url()을 써 주세요)"),
+    ("GUI가 다시 쓸 때 사라져요. 아래 '직접 작성 CSS'로 옮기세요", "GUI가 다시 쓸 때 사라집니다. 아래 '직접 작성 CSS'로 옮겨 주세요"),
+    ("닫히지 않은 { 가 있어요", "닫히지 않은 { 가 있습니다"),
+    ("@id가 없어요. 헤더 주석에 `@id my-theme` 를 넣으세요", "@id가 없습니다. 헤더 주석에 `@id my-theme` 를 넣어 주세요"),
+    ("는 소문자/숫자/하이픈만 쓸 수 있어요", "는 소문자/숫자/하이픈만 쓸 수 있습니다"),
+    ("는 내장 테마 이름이라 쓸 수 없어요", "는 내장 테마 이름이라 쓸 수 없습니다"),
+    ("@appearance 는 light 또는 dark 여야 해요", "@appearance 는 light 또는 dark 여야 합니다"),
+    ("@designer-end 주석이 없어요", "@designer-end 주석이 없습니다"),
+    ("— 무시돼요", "— 무시됩니다"),
+    ("는 리터럴 색이 아니에요", "는 리터럴 색이 아닙니다"),
+    ("외부 url()은 앱이 지워요", "외부 url()은 앱이 지웁니다"),
+    ("으로 쓰세요", "으로 써 주세요"),
+    ("블록에 색이 하나도 없어요", "블록에 색이 하나도 없습니다"),
+    ("지원하지 않는 형식이에요", "지원하지 않는 형식입니다"),
+    ("테마 폴더 밖의 파일은 쓸 수 없어요", "테마 폴더 밖의 파일은 쓸 수 없습니다"),
+    ("파일이 없어요", "파일이 없습니다"),
+    ("자예요 (에셋", "자입니다 (에셋"),
+];
+
+fn reword(diags: &Value) -> Value {
+    let mut v = diags.clone();
+    if let Value::Array(items) = &mut v {
+        for d in items {
+            if let Some(Value::String(m)) = d.get_mut("message") {
+                for (a, b) in THEME_REWORD {
+                    *m = m.replace(a, b);
+                }
+            }
+        }
+    }
+    v
+}
+
 struct Report(Vec<String>);
 impl Report {
     fn value(&mut self, path: &str, got: impl serde::Serialize, want: &Value) {
@@ -117,12 +154,14 @@ fn fixtures() {
         let g = read_json(root().join("golden").join(format!("{stem}.json")));
         let text = std::fs::read_to_string(fix.join(f)).unwrap();
         let parsed = parse(&text);
-        r.value(&format!("{stem}.parse"), &parsed, &g["parse"]);
+        let mut want_parse = g["parse"].clone();
+        want_parse["diagnostics"] = reword(&g["parse"]["diagnostics"]);
+        r.value(&format!("{stem}.parse"), &parsed, &want_parse);
         let model = to_model(&parsed);
         r.value(&format!("{stem}.model"), &model, &g["model"]);
         r.string(&format!("{stem}.serialized"), &serialize(&model), &g["serialized"]);
         let built = build(&parsed, Some(&fix));
-        r.value(&format!("{stem}.build.diagnostics"), &built.diagnostics, &g["build"]["diagnostics"]);
+        r.value(&format!("{stem}.build.diagnostics"), &built.diagnostics, &reword(&g["build"]["diagnostics"]));
         r.value(&format!("{stem}.build.stats"), &built.stats, &g["build"]["stats"]);
         r.string(&format!("{stem}.build.json"), &theme_json(&built.theme), &g["build"]["json"]);
         r.string(&format!("{stem}.buildNoBase"), &theme_json(&build(&parsed, None).theme), &g["buildNoBase"]);

@@ -134,7 +134,7 @@ async fn studio_api() {
     let t = tok.clone();
     let r = blocking(move || request(port, "POST", "/d/1/api/text", &[("X-Token", &t)], Some(&json!({})))).await;
     assert_eq!(r.status, 400);
-    assert!(r.body.contains("text가 없어요"));
+    assert!(r.body.contains("text가 없습니다"));
 
     // undo / redo
     let t = tok.clone();

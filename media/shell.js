@@ -377,12 +377,12 @@
   }
   function activate(x) {
     if (x.kind === "installed") return editInstalled(x);
-    if (!x.exists) { toast("파일을 찾을 수 없어요. 옮기거나 지웠다면 메뉴에서 최근 목록에서 빼 주세요.", "err"); return; }
+    if (!x.exists) { toast("파일을 찾을 수 없습니다. 옮기거나 지웠다면 메뉴에서 최근 목록에서 빼 주세요.", "err"); return; }
     openFile(x.file);
   }
   function editInstalled(x) {
     if (x.source) return openFile(x.source);
-    afterOpen(api("POST", "/api/import", { id: x.id }).then((r) => { toast(`'${x.name}'을(를) 편집용 파일로 만들어 열었어요`); return r; }));
+    afterOpen(api("POST", "/api/import", { id: x.id }).then((r) => { toast(`'${x.name}'을(를) 편집용 파일로 만들어 열었습니다`); return r; }));
   }
   async function forget(x) {
     await api("POST", "/api/forget", { file: x.file }).catch(fail);
@@ -400,7 +400,7 @@
     }
     openMenu(px, py, [
       ["folder-open", "열기", () => activate(x), !x.exists],
-      ["copy", "복제", () => api("POST", "/api/duplicate", { file: x.file }).then((c) => { toast(`'${c.name}'을(를) 만들었어요`); refreshHome(true); }).catch(fail), !x.exists || !!x.broken],
+      ["copy", "복제", () => api("POST", "/api/duplicate", { file: x.file }).then((c) => { toast(`'${c.name}'을(를) 만들었습니다`); refreshHome(true); }).catch(fail), !x.exists || !!x.broken],
       D.reveal ? ["folder-search", "폴더에서 보기", () => api("POST", "/api/reveal", { file: x.file }).catch(fail), !x.exists] : null,
       "-",
       S.section === "recent" ? ["x", "최근 목록에서 빼기", () => forget(x)] : null,
@@ -410,7 +410,7 @@
   async function applyTheme(x) {
     try {
       await api("POST", "/api/apply", { id: x.id });
-      toast(`T3 Code 테마를 '${x.name}'(으)로 바꿨어요`);
+      toast(`T3 Code 테마를 '${x.name}'(으)로 바꿨습니다`);
       refreshHome(true);
     } catch (e) { fail(e); }
   }
@@ -545,14 +545,14 @@
     const go = async () => { const t = await openFile(input.value.trim().replace(/^"|"$/g, "")); if (t) close(); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
     const close = dialog("파일 열기", () => [
-      h("p", {}, "브라우저에서는 파일 창을 띄울 수 없어서, 열 .t3theme.css 파일의 전체 경로를 붙여 넣어 주세요."),
+      h("p", {}, "브라우저에서는 파일 창을 띄울 수 없습니다. 열 .t3theme.css 파일의 전체 경로를 붙여 넣어 주세요."),
       input,
       h("div", { class: "foot" }, h("button", { type: "button", class: "btn ghost", onclick: () => close() }, "취소"), h("button", { type: "button", class: "btn primary", onclick: go }, "열기")),
     ]);
   }
   function trashDialog(x) {
-    const close = dialog("휴지통으로 보낼까요?", () => [
-      h("p", {}, `'${x.name}' 파일을 휴지통으로 보내요. T3 Code에 설치된 테마는 그대로 남아요. 휴지통에서 되살릴 수 있어요.`),
+    const close = dialog("휴지통으로 보내시겠습니까?", () => [
+      h("p", {}, `'${x.name}' 파일을 휴지통으로 보냅니다. T3 Code에 설치된 테마는 그대로 남습니다. 휴지통에서 되살릴 수 있습니다.`),
       h("p", { style: { color: "var(--text-3)", wordBreak: "break-all" } }, x.file),
       h("div", { class: "foot" },
         h("button", { type: "button", class: "btn ghost", autofocus: true, onclick: () => close() }, "취소"),
@@ -560,7 +560,7 @@
           close();
           const t = tabByFile(x.file);
           if (t) closeTab(t.n);
-          try { await api("POST", "/api/trash", { file: x.file }); toast(`'${x.name}'을(를) 휴지통으로 보냈어요`); } catch (e) { fail(e); }
+          try { await api("POST", "/api/trash", { file: x.file }); toast(`'${x.name}'을(를) 휴지통으로 보냈습니다`); } catch (e) { fail(e); }
           refreshHome(true);
         } }, ic("trash", 15), "휴지통으로 보내기")),
     ]);

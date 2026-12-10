@@ -15,10 +15,10 @@
       s.onload = () => {
         const req = window.require;
         req.config({ paths: { vs: vsBase } });
-        const fail = (e) => reject(e instanceof Error ? e : new Error("코드 에디터를 불러오지 못했어요"));
+        const fail = (e) => reject(e instanceof Error ? e : new Error("코드 에디터를 불러오지 못했습니다"));
         req(["vs/nls.messages.ko"], () => req(["vs/editor/editor.main"], () => resolve(window.monaco), fail), fail);
       };
-      s.onerror = () => reject(new Error("코드 에디터를 불러오지 못했어요"));
+      s.onerror = () => reject(new Error("코드 에디터를 불러오지 못했습니다"));
       document.head.append(s);
     });
     loading.catch(() => { loading = null; });
@@ -194,7 +194,7 @@
       editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyY, () => history("redo"));
       paintDiags();
       return editor;
-    }).catch((e) => { msg.textContent = e.message || "코드 에디터를 불러오지 못했어요"; msg.classList.add("err"); });
+    }).catch((e) => { msg.textContent = e.message || "코드 에디터를 불러오지 못했습니다"; msg.classList.add("err"); });
 
     return {
       el, ready, setText, setDiagnostics,
