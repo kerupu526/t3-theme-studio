@@ -1848,13 +1848,14 @@
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ tab: t, key: dragKey }));
       e.dataTransfer.setData("text/plain", TAB_NAME[t]);
-      if (!PANEL) requestAnimationFrame(() => showDropZones());
+      // the drop zones wait until the tab leaves its row: along the row it only changes places
     });
     el.addEventListener("dragend", (e) => {
       el.classList.remove("dragging");
       hideDropZones();
       const was = dragging; dragging = null;
       if (PANEL || !was || e.dataTransfer.dropEffect !== "none") return;
+      renderDocks();   // undo a live reorder that was not dropped
       // dropped outside this window (nobody took it): open it in a window of its own right there
       const out = e.clientX < 0 || e.clientY < 0 || e.clientX > window.innerWidth || e.clientY > window.innerHeight;
       if (out && (e.screenX || e.screenY)) moveTab(was, "window", { x: e.screenX, y: e.screenY });
@@ -1901,7 +1902,7 @@
     row._drop = true;
     const idOf = (x) => x.id.replace(`tab-dock-${where}-`, "");
     const spot = (e) => {
-      const ts = [...row.querySelectorAll("[role=tab]")];
+      const ts = [...row.querySelectorAll("[role=tab]:not(.dragging)")];
       for (const x of ts) { const r = x.getBoundingClientRect(); if (e.clientX < r.left + r.width / 2) return { id: idOf(x), el: x, before: true }; }
       return ts.length ? { id: idOf(ts[ts.length - 1]), el: ts[ts.length - 1], before: false } : null;
     };
@@ -1912,10 +1913,17 @@
       e.dataTransfer.dropEffect = "move";
       const s = spot(e);
       clear();
+      const own = row.querySelector("[role=tab].dragging");
+      // a tab of this row moves along it as it is dragged (like browser tabs); one from elsewhere gets a marker
+      if (own) { if (s && (s.before ? s.el.previousElementSibling !== own : s.el.nextElementSibling !== own)) s.el[s.before ? "before" : "after"](own); return; }
       row.classList.add("drop-on");
       if (s) s.el.classList.add(s.before ? "ins-before" : "ins-after");
     });
-    row.addEventListener("dragleave", (e) => { if (!row.contains(e.relatedTarget)) clear(); });
+    row.addEventListener("dragleave", (e) => {
+      if (row.contains(e.relatedTarget)) return;
+      clear();
+      if (dragging) showDropZones();
+    });
     row.addEventListener("drop", (e) => {
       if (!isTabDrag(e)) return;
       e.preventDefault();
@@ -1927,7 +1935,12 @@
       try { d = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)); } catch {}
       if (!d || d.key !== dragKey || !TAB_NAME[d.tab]) { if (d) toast("다른 테마의 탭은 여기에 넣을 수 없어요", "err"); return; }
       dragging = null;
-      if (s && s.id !== d.tab) {
+      const own = row.querySelector("[role=tab].dragging");
+      if (own) {
+        // reordered live: keep the row as it stands
+        const ids = [...row.querySelectorAll("[role=tab]")].map(idOf);
+        S.order = [...ids, ...S.order.filter((t) => !ids.includes(t))];
+      } else if (s && s.id !== d.tab) {
         const o = S.order.filter((t) => t !== d.tab);
         o.splice(o.indexOf(s.id) + (s.before ? 0 : 1), 0, d.tab);
         S.order = o;
@@ -1937,7 +1950,7 @@
   }
   if (!PANEL) {
     // a tab dragged in from a panel window
-    document.addEventListener("dragenter", (e) => { if (isTabDrag(e)) showDropZones(); });
+    document.addEventListener("dragover", (e) => { if (isTabDrag(e) && !dropUi && !(e.target.closest && e.target.closest(".dock-head"))) showDropZones(); });
     document.addEventListener("drop", () => hideDropZones());
   }
 
