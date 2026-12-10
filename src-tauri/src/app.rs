@@ -154,7 +154,13 @@ fn panel_window(app: &AppHandle, origin: &str, url: &tauri::Url, features: NewWi
         if let tauri::WindowEvent::CloseRequested { api, .. } = e {
             if !asked.swap(true, Ordering::Relaxed) {
                 api.prevent_close();
-                let _ = w2.eval("window.__t3panelClose ? window.__t3panelClose() : window.close()");
+                let _ = w2.eval("window.__t3panelClose && window.__t3panelClose()");
+                // the page destroys its window itself; if it didn't (stuck, no IPC), the window still goes
+                let w3 = w2.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    let _ = w3.destroy();
+                });
             }
         }
     });
