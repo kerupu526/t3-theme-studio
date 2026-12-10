@@ -734,10 +734,12 @@
       const b = box(hoverEl, "hover");
       if (b) b.d.append(h("span", { class: "tag" }, LABEL[hoverSel] || hoverSel));
     }
+    if (snapEls.length) overlays.append(...snapEls);
   }
   /**
    * Drag a selection handle to set width/height on the selected rule (like Figma). The size is in CSS px of the
-   * preview, so the mouse delta is divided by the zoom. Shift on a corner keeps the aspect ratio. A full-window
+   * preview, so the mouse delta is divided by the zoom. Shift on a corner keeps the aspect ratio. The dragged edge
+   * snaps to the edges and middles of nearby elements (red guide); Ctrl turns snapping off. A full-window
    * shield holds the pointer while dragging: the overlay boxes are redrawn on every change, and the preview
    * iframe would otherwise swallow the moves.
    */
@@ -757,16 +759,38 @@
     const shield = h("div", { style: { position: "fixed", inset: "0", zIndex: "9999", cursor } });
     document.body.append(shield);
     shield.setPointerCapture(e.pointerId);
-    let last = null;
+    let last = null, lastEv = null, ctrl = false;
+    const lines = snapLines(el);
+    // the dragged edge sits at this x (or y) for a width (height)
+    const edgeX = (w) => (dir.includes("l") ? r.right - w : r.left + w), edgeY = (hh) => (dir.includes("t") ? r.bottom - hh : r.top + hh);
+    const sizeX = (x) => (dir.includes("l") ? r.right - x : x - r.left), sizeY = (y) => (dir.includes("t") ? r.bottom - y : y - r.top);
     const move = (ev) => {
+      lastEv = ev;
       let dx = (ev.clientX - sx) / cam.k, dy = (ev.clientY - sy) / cam.k;
       if (dir.includes("l")) dx = -dx;
       if (dir.includes("t")) dy = -dy;
-      let w = Math.max(1, Math.round(w0 + dx)), hh = Math.max(1, Math.round(h0 + dy));
-      if (ev.shiftKey && doW && doH && w0 > 0 && h0 > 0) {
-        const s = Math.max(w / w0, hh / h0);
-        w = Math.max(1, Math.round(w0 * s)); hh = Math.max(1, Math.round(h0 * s));
+      let w = Math.max(1, w0 + dx), hh = Math.max(1, h0 + dy);
+      const ratio = ev.shiftKey && doW && doH && w0 > 0 && h0 > 0;
+      if (ratio) { const k = Math.max(w / w0, hh / h0); w = w0 * k; hh = h0 * k; }
+      // snap the dragged edge to a nearby edge or middle of the elements around it (Ctrl: no snapping, like Figma)
+      let gx = null, gy = null;
+      if (!ctrl) {
+        const thr = 5 / cam.k;
+        const sx2 = doW ? nearest(lines.x, edgeX(w), thr) : null, sy2 = doH ? nearest(lines.y, edgeY(hh), thr) : null;
+        if (ratio) {
+          // one axis leads, the other follows the ratio
+          if (sx2 && (!sy2 || sx2.d <= sy2.d)) { w = sizeX(sx2.v); hh = h0 * (w / w0); gx = sx2; }
+          else if (sy2) { hh = sizeY(sy2.v); w = w0 * (hh / h0); gy = sy2; }
+        } else {
+          if (sx2) { w = sizeX(sx2.v); gx = sx2; }
+          if (sy2) { hh = sizeY(sy2.v); gy = sy2; }
+        }
       }
+      w = Math.max(1, Math.round(w)); hh = Math.max(1, Math.round(hh));
+      const nr = { left: doW ? edgeX(w) : r.left, right: doW ? edgeX(w) : r.right, top: doH ? edgeY(hh) : r.top, bottom: doH ? edgeY(hh) : r.bottom };
+      if (dir.includes("l")) nr.right = r.right; else if (doW) nr.left = r.left;
+      if (dir.includes("t")) nr.bottom = r.bottom; else if (doH) nr.top = r.top;
+      showSnap(gx, gy, nr);
       const next = [doW ? w : null, doH ? hh : null];
       if (last && next[0] === last[0] && next[1] === last[1]) return;
       last = next;
@@ -775,21 +799,71 @@
     };
     const end = (ev, cancel) => {
       shield.remove();
+      showSnap(null, null);
       window.removeEventListener("keydown", onEsc, true);
-      if (fdoc) fdoc.removeEventListener("keydown", onEsc, true);
+      window.removeEventListener("keyup", onCtrl, true);
+      if (fdoc) { fdoc.removeEventListener("keydown", onEsc, true); fdoc.removeEventListener("keyup", onCtrl, true); }
       if (cancel) {
         setPropOn(S.sel, S.selMode, "width", before.width, false);
         setPropOn(S.sel, S.selMode, "height", before.height, true);
       } else if (last) changed(true);
       renderRight();
     };
-    const onEsc = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); end(ev, true); } };
+    // Ctrl pressed or let go mid-drag switches snapping at once, without waiting for the mouse to move
+    const onCtrl = (ev) => { if (ev.key === "Control") { ctrl = ev.type === "keydown"; if (lastEv) move(lastEv); } };
+    const onEsc = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); end(ev, true); } else onCtrl(ev); };
+    ctrl = e.ctrlKey;
     shield.addEventListener("pointermove", move);
     shield.addEventListener("pointerup", (ev) => end(ev, false));
     shield.addEventListener("lostpointercapture", () => { if (shield.isConnected) end(null, false); });
     // Esc cancels; focus may be in the preview iframe, so listen there too
     window.addEventListener("keydown", onEsc, true);
     fdoc.addEventListener("keydown", onEsc, true);
+    window.addEventListener("keyup", onCtrl, true);
+    fdoc.addEventListener("keyup", onCtrl, true);
+  }
+  /**
+   * Lines a resized edge snaps to: the left/right/middle (x) and top/bottom/middle (y) of the elements around
+   * the one being resized (its ancestors a few levels up and their children), each with its box for the guide.
+   */
+  function snapLines(el) {
+    const x = [], y = [], seen = new Set();
+    const add = (o) => {
+      if (!o || seen.has(o) || o === el || el.contains(o) || o === fdoc.documentElement) return;
+      seen.add(o);
+      const b = o.getBoundingClientRect();
+      if (b.width <= 0 || b.height <= 0) return;
+      x.push({ v: b.left, b }, { v: b.right, b }, { v: b.left + b.width / 2, b });
+      y.push({ v: b.top, b }, { v: b.bottom, b }, { v: b.top + b.height / 2, b });
+    };
+    let p = el.parentElement;
+    for (let i = 0; p && p !== fdoc.body && i < 4 && seen.size < 400; i++, p = p.parentElement) {
+      add(p);
+      for (const c of p.children) add(c);
+    }
+    return { x, y };
+  }
+  function nearest(list, v, thr) {
+    let best = null;
+    for (const l of list) { const d = Math.abs(l.v - v); if (d <= thr && (!best || d < best.d)) best = { ...l, d }; }
+    return best;
+  }
+  // the red snap guides (Figma style); drawOverlays clears the layer, so it puts these back
+  let snapEls = [];
+  function showSnap(gx, gy, nr) {
+    for (const g of snapEls) g.remove();
+    snapEls = [];
+    if (!overlays) return;
+    const k = cam.k;
+    if (gx) {
+      const t = Math.min(nr.top, gx.b.top), b = Math.max(nr.bottom, gx.b.bottom);
+      snapEls.push(h("i", { class: "snapline v", style: { left: gx.v * k + "px", top: t * k + "px", height: (b - t) * k + "px" } }));
+    }
+    if (gy) {
+      const l = Math.min(nr.left, gy.b.left), rr = Math.max(nr.right, gy.b.right);
+      snapEls.push(h("i", { class: "snapline h", style: { top: gy.v * k + "px", left: l * k + "px", width: (rr - l) * k + "px" } }));
+    }
+    overlays.append(...snapEls);
   }
   function beam() {
     if (!overlays || matchMedia("(prefers-reduced-motion: reduce)").matches) return;

@@ -217,6 +217,10 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .ov .edge { position: absolute; pointer-events: auto; }
 .ov .edge.t, .ov .edge.b { left: 4px; right: 4px; height: 8px; cursor: ns-resize; } .ov .edge.t { top: -4px; } .ov .edge.b { bottom: -4px; }
 .ov .edge.l, .ov .edge.r { top: 4px; bottom: 4px; width: 8px; cursor: ew-resize; } .ov .edge.l { left: -4px; } .ov .edge.r { right: -4px; }
+/* snap guides while resizing (red like Figma) */
+.snapline { position: absolute; background: var(--err); pointer-events: none; z-index: 2; }
+.snapline.v { width: 1px; margin-left: -0.5px; }
+.snapline.h { height: 1px; margin-top: -0.5px; }
 .ov.drop { box-shadow: 0 0 0 2px var(--purple); background: rgba(151,71,255,.14); }
 
 /* the one celebratory moment: a light beam traces the frame after "T3 Code에 적용" */
