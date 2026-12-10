@@ -93,9 +93,7 @@ pub fn designer_html(token: &str) -> String {
 /// The app's outer page: tab strip + home screen (file manager). Tabs are iframes of designer_html.
 pub fn shell_html(token: &str, shell: Option<&str>, open_on_start: &[String]) -> String {
     let logo = media("icon-small.svg").trim().to_string();
-    let data = crate::core::data::data();
     let raw: Map<String, Value> = serde_json::from_str(crate::core::data::DATA_JSON).unwrap_or_default();
-    let _ = data;
     let mut cfg = Map::new();
     cfg.insert("token".into(), token.into());
     cfg.insert("shell".into(), shell.map(Value::from).unwrap_or(Value::Null));
