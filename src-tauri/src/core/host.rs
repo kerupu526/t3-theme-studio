@@ -113,13 +113,13 @@ impl Publisher {
         let id = a.parsed.meta.id.clone();
         let mut res = PublishResult { ok: a.ok, analysis: a, published: false, id, file: None, message: String::new(), count: None };
         if !res.ok {
-            res.message = "오류가 있어 반영하지 않았어요".into();
+            res.message = "오류가 있어 반영하지 않았습니다".into();
             return res;
         }
         let json = theme::theme_json(&res.analysis.built.theme);
         if json.len() > data().limits.file_bytes {
             res.ok = false;
-            res.message = "테마 파일이 너무 커요".into();
+            res.message = "테마 파일이 너무 큽니다".into();
             return res;
         }
         let file = self.themes_dir.join(format!("{}.json", res.id));
@@ -131,7 +131,7 @@ impl Publisher {
         if let Err(e) = write_atomic(&file, json.as_bytes()) {
             // the JS throws here; we report it instead
             res.ok = false;
-            res.message = format!("테마 파일을 쓰지 못했어요: {e}");
+            res.message = format!("테마 파일을 쓰지 못했습니다: {e}");
             return res;
         }
         if let Some(old) = self.last_id.clone() {
@@ -226,7 +226,7 @@ pub fn safe_name(name: &str) -> Result<String, String> {
     let base = re(&BAD, r"[^A-Za-z0-9_.\-가-힣 ]+").replace_all(js_basename(name), "_");
     let base = js_trim(&base);
     if base.is_empty() || base.starts_with('.') || base.contains("..") {
-        return Err("파일 이름이 올바르지 않아요".into());
+        return Err("파일 이름이 올바르지 않습니다".into());
     }
     if mime_of(base).is_none() {
         return Err("지원 형식: png jpg webp gif avif svg woff2 woff ttf otf".into());
@@ -371,17 +371,17 @@ fn id_re_ok(id: &str) -> bool {
 
 pub fn set_background(themes_dir: &Path, id: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
     if !id_re_ok(id) {
-        return Err("먼저 올바른 @id를 지정하세요".into());
+        return Err("먼저 올바른 @id를 지정해 주세요".into());
     }
     let mut ext = js_ext(name).to_lowercase();
     if ext == "jpeg" {
         ext = "jpg".into();
     }
     if !["jpg", "png", "webp"].contains(&ext.as_str()) {
-        return Err("배경 이미지는 jpg/png/webp만 돼요".into());
+        return Err("배경 이미지는 jpg/png/webp만 쓸 수 있습니다".into());
     }
     if bytes.len() > data().limits.image_bytes {
-        return Err("배경 이미지는 16MB 이하여야 해요".into());
+        return Err("배경 이미지는 16MB 이하여야 합니다".into());
     }
     remove_background(themes_dir, id);
     fs::create_dir_all(themes_dir).map_err(|e| e.to_string())?;
@@ -399,7 +399,7 @@ pub fn remove_background(themes_dir: &Path, id: &str) {
 
 // ------------------------------------------------------------------------------------ t3 CLI
 
-const CLI_MISSING: &str = "t3 CLI를 찾지 못했어요 (~/.t3/bin/t3.cmd). T3 Code를 한 번 실행하세요.";
+const CLI_MISSING: &str = "t3 CLI를 찾지 못했습니다 (~/.t3/bin/t3.cmd). T3 Code를 한 번 실행해 주세요.";
 
 /// Runs the t3 CLI (`cli`, or [`default_cli`] when `None`). Ok(trimmed stdout+stderr), or Err with the
 /// first output line mentioning "Error"/"error" (else all output, else the spawn/exit error).

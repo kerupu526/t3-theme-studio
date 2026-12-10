@@ -213,7 +213,7 @@ pub fn run(a: Args) {
             let hub = match started {
                 Ok(h) => h,
                 Err(e) => {
-                    handle.dialog().message(format!("시작하지 못했어요.\n{}", e)).title("T3 Theme Studio").kind(MessageDialogKind::Error).blocking_show();
+                    handle.dialog().message(format!("시작하지 못했습니다.\n{}", e)).title("T3 Theme Studio").kind(MessageDialogKind::Error).blocking_show();
                     std::process::exit(1);
                 }
             };

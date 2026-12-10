@@ -105,10 +105,10 @@ static BLOCKED: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     vec![
         (
             Regex::new(r"@(?i-u:import)(?-u:\b)").unwrap(),
-            "@import는 허용되지 않아요 (파일을 불러올 수 없음). 에셋은 assets/ 폴더 + url(\"./assets/파일\")로",
+            "@import는 허용되지 않습니다 (파일을 불러올 수 없음). 에셋은 assets/ 폴더 + url(\"./assets/파일\")로",
         ),
-        (Regex::new(r"(?i-u:image-set)\(").unwrap(), "image-set()은 허용되지 않아요"),
-        (Regex::new(r"(?-u:\b)(?i-u:src)\(").unwrap(), "src()는 허용되지 않아요 (url()을 쓰세요)"),
+        (Regex::new(r"(?i-u:image-set)\(").unwrap(), "image-set()은 허용되지 않습니다"),
+        (Regex::new(r"(?-u:\b)(?i-u:src)\(").unwrap(), "src()는 허용되지 않습니다 (url()을 써 주세요)"),
     ]
 });
 static XML_DECL: LazyLock<Regex> = LazyLock::new(|| {
@@ -309,7 +309,7 @@ fn parse_designer(text: &str, from: usize, to: usize, u16: &U16Map, diags: &mut 
                 u16.at(r.sel_start),
                 u16.at(r.open),
                 "warning",
-                "디자이너 영역의 @규칙은 GUI가 다시 쓸 때 사라져요. 아래 '직접 작성 CSS'로 옮기세요".into(),
+                "디자이너 영역의 @규칙은 GUI가 다시 쓸 때 사라집니다. 아래 '직접 작성 CSS'로 옮겨 주세요".into(),
             ));
             continue;
         }
@@ -385,7 +385,7 @@ pub fn parse(text: &str) -> Parsed {
     let mut diagnostics = Vec::new();
     let (comments, rules, unclosed) = scan(text, 0, text.len());
     if unclosed {
-        diagnostics.push(diag(len16.saturating_sub(1), len16, "error", "닫히지 않은 { 가 있어요".into()));
+        diagnostics.push(diag(len16.saturating_sub(1), len16, "error", "닫히지 않은 { 가 있습니다".into()));
     }
 
     // meta (from the first comment that mentions one of the keys)
@@ -409,17 +409,17 @@ pub fn parse(text: &str) -> Parsed {
     // `at` in UTF-16
     let at = meta_range.map_or((0, len16.min(1)), |(a, b)| (u16.at(a), u16.at(b)));
     if meta.id.is_empty() {
-        diagnostics.push(diag(at.0, at.1, "error", "@id가 없어요. 헤더 주석에 `@id my-theme` 를 넣으세요".into()));
+        diagnostics.push(diag(at.0, at.1, "error", "@id가 없습니다. 헤더 주석에 `@id my-theme` 를 넣어 주세요".into()));
     } else if !valid_id(&meta.id) || utf16_len(&meta.id) > 64 {
-        diagnostics.push(diag(at.0, at.1, "error", format!("@id \"{}\"는 소문자/숫자/하이픈만 쓸 수 있어요", meta.id)));
+        diagnostics.push(diag(at.0, at.1, "error", format!("@id \"{}\"는 소문자/숫자/하이픈만 쓸 수 있습니다", meta.id)));
     } else if d.is_reserved_id(&meta.id) {
-        diagnostics.push(diag(at.0, at.1, "error", format!("@id \"{}\"는 내장 테마 이름이라 쓸 수 없어요", meta.id)));
+        diagnostics.push(diag(at.0, at.1, "error", format!("@id \"{}\"는 내장 테마 이름이라 쓸 수 없습니다", meta.id)));
     }
     if meta.name.is_empty() {
         meta.name = meta.id.clone();
     }
     if meta.appearance != "light" && meta.appearance != "dark" {
-        diagnostics.push(diag(at.0, at.1, "error", "@appearance 는 light 또는 dark 여야 해요".into()));
+        diagnostics.push(diag(at.0, at.1, "error", "@appearance 는 light 또는 dark 여야 합니다".into()));
         meta.appearance = "dark".into();
     }
 
@@ -434,7 +434,7 @@ pub fn parse(text: &str) -> Parsed {
             (fonts, drules) = parse_designer(text, s.end, e.start, &u16, &mut diagnostics);
         }
         (Some(s), None) => {
-            diagnostics.push(diag(u16.at(s.start), u16.at(s.end), "warning", "@designer-end 주석이 없어요".into()));
+            diagnostics.push(diag(u16.at(s.start), u16.at(s.end), "warning", "@designer-end 주석이 없습니다".into()));
         }
         _ => {}
     }
@@ -477,7 +477,7 @@ pub fn parse(text: &str) -> Parsed {
             let value = &m[3];
             let p = base + cmap.at(all.start());
             if !d.is_role(role) {
-                diagnostics.push(diag(p, p + utf16_len(&m[1]), "warning", format!("알 수 없는 색 역할 \"{role}\" — 무시돼요")));
+                diagnostics.push(diag(p, p + utf16_len(&m[1]), "warning", format!("알 수 없는 색 역할 \"{role}\" — 무시됩니다")));
                 continue;
             }
             if !is_literal_color(value) {
@@ -485,7 +485,7 @@ pub fn parse(text: &str) -> Parsed {
                     p,
                     p + utf16_len(all.as_str()),
                     "error",
-                    format!("\"{value}\"는 리터럴 색이 아니에요 (#hex, rgb(), oklch() 등만 가능, var() 불가)"),
+                    format!("\"{value}\"는 리터럴 색이 아닙니다 (#hex, rgb(), oklch() 등만 가능, var() 불가)"),
                 ));
                 continue;
             }
@@ -549,12 +549,12 @@ pub fn parse(text: &str) -> Parsed {
             s,
             e,
             "error",
-            "외부 url()은 앱이 지워요 (background 전체가 무효가 됨). 파일은 assets/ 폴더에 넣고 url(\"./assets/파일명\")으로 쓰세요".into(),
+            "외부 url()은 앱이 지웁니다 (background 전체가 무효가 됨). 파일은 assets/ 폴더에 넣고 url(\"./assets/파일명\")으로 써 주세요".into(),
         ));
     }
 
     if colors.get(&meta.appearance).is_empty() && css.is_empty() {
-        diagnostics.push(diag(at.0, at.1, "error", format!(".t3-colors-{} 블록에 색이 하나도 없어요", meta.appearance)));
+        diagnostics.push(diag(at.0, at.1, "error", format!(".t3-colors-{} 블록에 색이 하나도 없습니다", meta.appearance)));
     }
     Parsed { meta, colors, fonts, rules: drules, raw, css, local_urls, diagnostics }
 }
@@ -607,7 +607,7 @@ fn io_message(e: &std::io::Error, file: &Path) -> String {
 
 pub fn data_uri(file: &Path) -> Result<String, String> {
     let ext = ext_lower(&file.to_string_lossy());
-    let mime = mime(&ext).ok_or_else(|| format!("지원하지 않는 형식이에요 (.{ext})"))?;
+    let mime = mime(&ext).ok_or_else(|| format!("지원하지 않는 형식입니다 (.{ext})"))?;
     let buf = std::fs::read(file).map_err(|e| io_message(&e, file))?;
     if ext == "svg" {
         let text = String::from_utf8_lossy(&buf);
@@ -698,9 +698,9 @@ pub fn build(parsed: &Parsed, base_dir: Option<&Path>) -> Built {
                 if !cache.contains_key(&v) {
                     let res = (|| -> Result<String, String> {
                         // (in the JS a malformed %-sequence throws out of build(); here it is reported)
-                        let abs = resolve_asset(base_dir, &v)?.ok_or("테마 폴더 밖의 파일은 쓸 수 없어요")?;
+                        let abs = resolve_asset(base_dir, &v)?.ok_or("테마 폴더 밖의 파일은 쓸 수 없습니다")?;
                         if !abs.exists() {
-                            return Err("파일이 없어요".into());
+                            return Err("파일이 없습니다".into());
                         }
                         let uri = data_uri(&abs)?;
                         let bytes = std::fs::metadata(&abs).map_err(|e| e.to_string())?.len();
@@ -733,7 +733,7 @@ pub fn build(parsed: &Parsed, base_dir: Option<&Path>) -> Built {
             1,
             "error",
             format!(
-                "CSS가 {}자예요 (에셋 {}자 포함). 최대 {}자",
+                "CSS가 {}자입니다 (에셋 {}자 포함). 최대 {}자",
                 thousands(css_chars),
                 thousands(asset_chars),
                 thousands(d.limits.css_chars)

@@ -114,7 +114,8 @@ fn functions() {
                 None => r.0.push(format!("safeName {n:?}: got Ok({o:?}), want error {}", short(&c["error"]))),
             },
             Err(e) => match c.get("error") {
-                Some(w) => r.string(&format!("safeName {n:?} error"), &e, w.as_str().unwrap()),
+                // 1.0 reworded this message (해요체 → 합니다체); the golden file keeps 0.8's text
+                Some(w) => r.string(&format!("safeName {n:?} error"), &e, &w.as_str().unwrap().replace("올바르지 않아요", "올바르지 않습니다")),
                 None => r.0.push(format!("safeName {n:?}: got Err({e:?}), want {}", short(&c["out"]))),
             },
         }

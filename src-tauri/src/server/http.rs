@@ -82,7 +82,7 @@ pub fn decode_component(s: &str) -> Result<String, String> {
 
 /// Reads a JSON request body (empty → {}), refusing bodies over `limit` bytes.
 pub async fn read_json(body: Body, limit: usize) -> Result<Value, String> {
-    let bytes = axum::body::to_bytes(body, limit).await.map_err(|_| "요청이 너무 커요".to_string())?;
+    let bytes = axum::body::to_bytes(body, limit).await.map_err(|_| "요청이 너무 큽니다".to_string())?;
     if bytes.is_empty() {
         return Ok(Value::Object(Default::default()));
     }

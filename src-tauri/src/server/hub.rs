@@ -318,10 +318,10 @@ impl Hub {
     pub fn open_doc(&self, file: &Path) -> Result<Value, String> {
         let file = real_path(file);
         if !is_theme_file(&file) {
-            return Err(".t3theme.css 파일만 열 수 있어요".into());
+            return Err(".t3theme.css 파일만 열 수 있습니다".into());
         }
         if !file.exists() {
-            return Err(format!("파일이 없어요: {}", file.display()));
+            return Err(format!("파일이 없습니다: {}", file.display()));
         }
         let mut inner = self.inner.lock().unwrap();
         if let Some(n) = inner.docs.values().find(|d| same_path(&d.file, &file)).map(|d| d.n) {
@@ -340,7 +340,7 @@ impl Hub {
         let id = studio.last_id();
         if !id.is_empty() {
             if let Some(twin) = inner.docs.values().find(|x| x.n != n && x.studio.last_id() == id) {
-                info["warning"] = format!("'{}'도 같은 id({})를 써요. 두 탭이 같은 테마를 번갈아 덮어써요.", twin.file.display(), id).into();
+                info["warning"] = format!("'{}'도 같은 id({})를 씁니다. 두 탭이 같은 테마를 번갈아 덮어씁니다.", twin.file.display(), id).into();
             }
         }
         Ok(info)
@@ -422,7 +422,7 @@ impl Hub {
     fn require_theme(file: &Value) -> Result<PathBuf, String> {
         let f = real_path(Path::new(&js_str(Some(file))));
         if !is_theme_file(&f) {
-            return Err(".t3theme.css 파일만 다룰 수 있어요".into());
+            return Err(".t3theme.css 파일만 다룰 수 있습니다".into());
         }
         Ok(f)
     }
@@ -463,7 +463,7 @@ impl Hub {
     }
 
     fn need<'a, T>(hook: &'a Option<T>, what: &str) -> Result<&'a T, String> {
-        hook.as_ref().ok_or_else(|| format!("{}는 데스크톱 앱에서만 할 수 있어요", what))
+        hook.as_ref().ok_or_else(|| format!("{}는 데스크톱 앱에서만 할 수 있습니다", what))
     }
 
     async fn api(&self, route: &str, b: Value) -> Result<Value, String> {
@@ -511,11 +511,11 @@ impl Hub {
             "POST /api/import" => {
                 let id = js_str(b.get("id"));
                 if id.is_empty() || !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
-                    return Err("잘못된 테마 id예요".into());
+                    return Err("잘못된 테마 id입니다".into());
                 }
                 let src = self.themes_dir.join(format!("{}.json", id));
                 if !src.exists() {
-                    return Err("T3 Code에 그 테마가 없어요".into());
+                    return Err("T3 Code에 그 테마가 없습니다".into());
                 }
                 let known = {
                     let inner = self.inner.lock().unwrap();
@@ -584,7 +584,7 @@ impl Hub {
             "POST /api/apply" => {
                 let id = js_str(b.get("id"));
                 if id.is_empty() || !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
-                    return Err("잘못된 테마 id예요".into());
+                    return Err("잘못된 테마 id입니다".into());
                 }
                 host::run_cli(&["theme", "set", &id], self.cli.as_deref()).await?;
                 self.set_active(&id).await;
@@ -607,13 +607,13 @@ impl Hub {
                 let studio = num.parse::<u32>().ok().and_then(|n| self.inner.lock().unwrap().docs.get(&n).map(|d| d.studio.clone()));
                 return match studio {
                     Some(s) => s.handle(parts.method, parts.uri.clone(), rel, parts.headers, body).await,
-                    None => send(StatusCode::NOT_FOUND, "이 탭은 닫혔어요.", http::TEXT),
+                    None => send(StatusCode::NOT_FOUND, "이 탭은 닫혔습니다.", http::TEXT),
                 };
             }
         }
         if parts.method == Method::GET && path == "/" {
             if http::query_param(&parts.uri, "t").as_deref() != Some(self.token.as_str()) {
-                return send(StatusCode::FORBIDDEN, "토큰이 필요해요.", http::TEXT);
+                return send(StatusCode::FORBIDDEN, "토큰이 필요합니다.", http::TEXT);
             }
             return send(StatusCode::OK, page::shell_html(&self.token, self.shell.as_deref(), &self.open_on_start), http::HTML);
         }

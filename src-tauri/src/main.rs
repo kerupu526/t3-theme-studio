@@ -68,7 +68,7 @@ fn run_browser(a: Args) {
     // files given on the command line open as tabs; must exist (new themes are made from the home screen)
     for f in &a.files {
         if !f.exists() {
-            eprintln!("파일이 없어요: {}", f.display());
+            eprintln!("파일이 없습니다: {}", f.display());
             std::process::exit(1);
         }
     }
