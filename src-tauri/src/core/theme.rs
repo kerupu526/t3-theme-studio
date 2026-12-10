@@ -460,8 +460,8 @@ pub fn parse(text: &str) -> Parsed {
         // swallow the comment right before the block (its title)
         let prev = comments
             .iter()
-            .filter(|c| c.end <= r.sel_start && js_trim(&text[c.end..r.sel_start]).is_empty())
-            .last();
+            .rev()
+            .find(|c| c.end <= r.sel_start && js_trim(&text[c.end..r.sel_start]).is_empty());
         let prev_ok = prev.filter(|p| {
             !meta_range.is_some_and(|m| p.start == m.0)
                 && !p.body.contains("@designer-start")

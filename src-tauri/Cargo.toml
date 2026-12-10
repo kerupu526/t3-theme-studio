@@ -18,7 +18,7 @@ path = "src/main.rs"
 [features]
 default = ["app"]
 # the desktop window (Tauri). Without it the binary only runs `--browser` (server for a browser) — fast tests.
-app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-opener", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-snap-layout", "dep:webview2-com", "dep:windows"]
+app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-opener", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-snap-layout", "dep:webview2-com", "dep:windows", "dep:trash"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [], optional = true }
@@ -39,7 +39,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 notify = { version = "8", default-features = false }
-trash = "5"
+trash = { version = "5", optional = true }
 rust-embed = { version = "8", features = ["compression", "include-exclude"] }
 # app only
 tauri = { version = "2", features = ["devtools"], optional = true }

@@ -248,7 +248,7 @@ fn js_round(x: f64) -> f64 {
 pub fn rgb_hex(c: Rgb) -> String {
     let mut out = String::from("#");
     for x in c {
-        out += &format!("{:02x}", js_round(x.max(0.0).min(255.0)) as u32);
+        out += &format!("{:02x}", js_round(x.clamp(0.0, 255.0)) as u32);
     }
     out
 }
