@@ -97,6 +97,7 @@
       max.innerHTML = svg(m ? "M3.5 1.5h5v5M1.5 3.5h5v5h-5z" : "M1.5 1.5h7v7h-7z");
       max.title = m ? "이전 크기로" : "최대화";
       max.setAttribute("aria-label", max.title);
+      document.body.classList.toggle("win-maxed", m);
     };
     win.onResized(sync).catch(() => {});
     sync();
@@ -104,6 +105,13 @@
       btn("win-min", "최소화", "M1 5.5h8", () => win.minimize()),
       max,
       btn("win-close", "닫기", "M1.5 1.5l7 7M8.5 1.5l-7 7", () => win.close())));
+    // resize handles along the window's inner edges. Windows also resizes from the thin invisible border
+    // outside the window, but that is hard to hit (and missing over some remote-desktop tools).
+    for (const dir of ["North", "South", "West", "East", "NorthWest", "NorthEast", "SouthWest", "SouthEast"]) {
+      const g = h("div", { class: "rz rz-" + dir, "aria-hidden": "true" });
+      g.addEventListener("mousedown", (e) => { if (e.button === 0) { e.preventDefault(); win.startResizeDragging(dir).catch(() => {}); } });
+      document.body.append(g);
+    }
   }
   const homeView = h("section", { class: "view on", id: "view-home", role: "tabpanel", "aria-labelledby": "tab-home" });
   const views = h("main", { class: "views" }, homeView);

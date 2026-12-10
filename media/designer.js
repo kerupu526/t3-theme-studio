@@ -942,12 +942,25 @@
     }
     p.append(bl);
 
-    // theme background image
+    // theme background image: pick it, or drop an image file on the box
+    const BG_EXT = /\.(jpe?g|png|webp)$/i;
+    const setBg = async (f) => {
+      if (!f) return;
+      if (!BG_EXT.test(f.name)) { toast("배경 이미지는 JPG, PNG, WebP만 쓸 수 있어요", "err"); return; }
+      if (f.size > 16 * 1024 * 1024) { toast("배경 이미지는 16MB까지 쓸 수 있어요", "err"); return; }
+      bridge.send({ type: "setBackground", name: f.name, data: await readB64(f) });
+    };
+    const pickBg = () => pickFiles(".jpg,.jpeg,.png,.webp", ([f]) => setBg(f), false);
+    const bgbox = h("button", { type: "button", class: "bgbox" + (S.bgUrl ? " has" : ""), title: "이미지를 끌어다 놓거나 눌러서 고르세요", style: S.bgUrl ? { backgroundImage: `url("${S.bgUrl}")`, margin: 0 } : { margin: 0 }, onclick: pickBg },
+      h("span", {}, S.bgUrl ? "끌어다 놓아 바꾸기" : "이미지를 여기에 끌어다 놓기"));
+    bgbox.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; bgbox.classList.add("over"); });
+    bgbox.addEventListener("dragleave", () => bgbox.classList.remove("over"));
+    bgbox.addEventListener("drop", (e) => { e.preventDefault(); bgbox.classList.remove("over"); const fs = [...((e.dataTransfer && e.dataTransfer.files) || [])]; setBg(fs.find((f) => BG_EXT.test(f.name)) || fs[0]); });
     p.append(h("div", { class: "sec", style: { borderTop: "1px solid var(--line)", borderBottom: "0" } },
       h("div", { class: "sec-h" }, h("h3", {}, "테마 배경 이미지"), h("span", { class: "muted" }, "16MB까지")),
-      h("div", { class: "bgbox", style: S.bgUrl ? { backgroundImage: `url("${S.bgUrl}")`, margin: 0 } : { margin: 0 } }, S.bgUrl ? "" : "없음"),
+      bgbox,
       h("div", { class: "row" },
-        h("button", { type: "button", class: "btn small", onclick: () => pickFiles(".jpg,.jpeg,.png,.webp", async ([f]) => { if (f) bridge.send({ type: "setBackground", name: f.name, data: await readB64(f) }); }, false) }, ic("upload", 14), S.bgUrl ? "바꾸기" : "올리기"),
+        h("button", { type: "button", class: "btn small", onclick: pickBg }, ic("upload", 14), S.bgUrl ? "바꾸기" : "올리기"),
         S.bgUrl ? h("button", { type: "button", class: "btn small", disabled: !S.sel, onclick: () => { setProp("background", "var(--theme-background-image) center / cover no-repeat", true); renderRight(); } }, "선택한 요소에 깔기") : null,
         S.bgUrl ? iconBtn("trash", "배경 이미지 지우기", () => bridge.send({ type: "removeBackground" }), { size: 14 }) : null),
       h("p", { class: "hint" }, "CSS에 넣지 않고 테마 옆에 파일로 저장돼요. 용량 한도와 상관없이 큰 사진을 쓸 수 있어요.")));
