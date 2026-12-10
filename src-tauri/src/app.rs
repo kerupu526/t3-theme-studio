@@ -193,10 +193,13 @@ pub fn run(a: Args) {
             open_files_in_tabs(app, &files);
         }));
     }
+    #[cfg(windows)]
+    {
+        builder = builder.plugin(tauri_plugin_snap_layout::init().button_id("win-max").build());
+    }
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_snap_layout::init().button_id("win-max").build())
         .setup(move |app| {
             let handle = app.handle().clone();
             let started = tauri::async_runtime::block_on(start_hub(Options {
@@ -261,6 +264,12 @@ pub fn run(a: Args) {
                     }
                     NewWindowResponse::Deny
                 });
+            // macOS keeps its traffic lights over the tab strip (shell.css leaves room for them); elsewhere the
+            // page draws its own window buttons
+            #[cfg(target_os = "macos")]
+            {
+                wb = wb.decorations(true).title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            }
             // tests: off screen and never focused. The builder's position isn't applied here, so the window starts
             // hidden, is moved, then shown without activation (tao keeps "don't focus" for later shows)
             wb = if no_focus { wb.focused(false).visible(false).skip_taskbar(true) } else { wb.visible(false) };

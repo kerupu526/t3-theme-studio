@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "windows-snap",
+  "description": "Windows 11 snap layouts over the custom maximize button (tauri-plugin-snap-layout is a Windows-only dependency).",
+  "windows": ["main"],
+  "platforms": ["windows"],
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "permissions": ["snap-layout:default"]
+}

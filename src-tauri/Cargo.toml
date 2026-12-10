@@ -46,9 +46,10 @@ tauri = { version = "2", features = ["devtools"], optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }
 tauri-plugin-opener = { version = "2", optional = true }
 tauri-plugin-single-instance = { version = "2", optional = true }
-tauri-plugin-snap-layout = { version = "1", optional = true }
 
 [target.'cfg(windows)'.dependencies]
+# Windows 11 snap layouts on the custom maximize button
+tauri-plugin-snap-layout = { version = "1", optional = true }
 webview2-com = { version = "0.39", optional = true }
 windows = { version = "0.62", optional = true, features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Win32_System_Console"] }
 

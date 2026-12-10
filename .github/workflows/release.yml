@@ -1,5 +1,7 @@
-# Builds the Windows exes (Tauri) and publishes the GitHub Release when a v<version> tag is pushed (npm run release).
-# The home server pulls the installer from the release on its own (tools/homesrv-pull.sh).
+# Builds T3 Theme Studio and publishes the GitHub Release when a v<version> tag is pushed (npm run release).
+#   Windows: installer + portable exe + latest.json (tested with npm test).
+#   macOS (Apple silicon) and Linux: preview builds. A failure there never blocks the Windows release.
+# The home server pulls the Windows installer from the release on its own (tools/homesrv-pull.sh).
 # Run it by hand (Actions → release → Run workflow) to only test and build, without publishing.
 name: release
 
@@ -16,7 +18,16 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, preview: false }
+          - { name: macos, os: macos-latest, preview: true, bundles: "app,dmg" }
+          - { name: linux, os: ubuntu-22.04, preview: true, bundles: "appimage,deb" }
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.preview }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -32,9 +43,21 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: Linux build libraries (WebKitGTK)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+
       - run: npm ci
 
-      - run: npm test
+      - name: Test
+        if: runner.os == 'Windows'
+        run: npm test
+
+      - name: Test (screen model only)
+        if: runner.os != 'Windows'
+        run: node test/model.js && node tools/build-data.js --check && node tools/check-version.js
 
       - name: Tag must match package.json
         if: startsWith(github.ref, 'refs/tags/v')
@@ -43,28 +66,48 @@ jobs:
           v=$(node -p "require('./package.json').version")
           if [ "v$v" != "$GITHUB_REF_NAME" ]; then echo "tag $GITHUB_REF_NAME, package.json $v"; exit 1; fi
 
-      - run: npm run dist
+      - name: Build
+        if: runner.os == 'Windows'
+        run: npm run dist
+
+      - name: Build (preview)
+        if: runner.os != 'Windows'
+        run: npx tauri build --bundles ${{ matrix.bundles }} && node tools/collect-dist.js
 
       - uses: actions/upload-artifact@v4
         with:
-          name: t3-theme-studio
+          name: t3-theme-studio-${{ matrix.name }}
           path: dist/*
 
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: t3-theme-studio-*
+          merge-multiple: true
+          path: dist
+
       - name: Publish the GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           v=${GITHUB_REF_NAME#v}
-          files=(
-            "dist/T3-Theme-Studio-Setup-$v.exe"
-            "dist/T3-Theme-Studio-$v-portable.exe"
-            "dist/latest.json"
-          )
-          ls -l "${files[@]}"
+          # the Windows files must be there; macOS/Linux go up when their (preview) build worked
+          for f in "T3-Theme-Studio-Setup-$v.exe" "T3-Theme-Studio-$v-portable.exe" latest.json; do
+            [ -f "dist/$f" ] || { echo "missing dist/$f"; exit 1; }
+          done
+          ls -l dist
+          cat > notes.md <<'EOF'
+          **macOS·Linux는 시험판입니다.** Windows에서만 충분히 확인했어요. 써 보시고 이상한 점을 알려 주세요.
+          - macOS (Apple silicon): `.dmg`를 열어 앱을 응용 프로그램 폴더로 옮겨요. 서명이 없어서 "손상되었기 때문에 열 수 없습니다"가 뜨면 터미널에서 `xattr -cr "/Applications/T3 Theme Studio.app"`를 실행한 뒤 다시 열어요.
+          - Linux (x86_64): `.AppImage`에 실행 권한을 주고(`chmod +x`) 실행하거나, `.deb`를 설치해요.
+          EOF
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md --generate-notes --verify-tag
           fi
