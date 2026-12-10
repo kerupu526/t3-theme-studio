@@ -125,15 +125,20 @@ fn panel_window(app: &AppHandle, origin: &str, url: &tauri::Url, features: NewWi
             }
             NewWindowResponse::Deny
         });
+    // always built hidden, then placed and shown: built visible, the window came up empty (no webview attached)
+    b = b.visible(false);
     if no_focus {
-        b = b.focused(false).visible(false).skip_taskbar(true);
+        b = b.focused(false).skip_taskbar(true);
     }
     let w = b.build().ok()?;
     if no_focus {
         let _ = w.set_position(tauri::LogicalPosition::new(-3000.0, 100.0));
-        let _ = w.show();
     } else if let Some(p) = at {
         let _ = w.set_position(p);
+    }
+    let _ = w.show();
+    if !no_focus {
+        let _ = w.set_focus();
     }
     tune_webview(&w);
     // the close button lets the page hand its tab back to the designer first (it then closes itself);
