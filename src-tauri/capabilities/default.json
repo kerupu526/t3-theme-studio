@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The window loads the local hub (http://127.0.0.1:<port>); it only needs the window buttons.",
+  "description": "The window loads the local hub (http://127.0.0.1:<port>); it only needs the window buttons, and moving the cursor for the endless (Unity-style) drag in the designer.",
   "windows": ["main"],
   "remote": { "urls": ["http://127.0.0.1:*"] },
   "permissions": [
@@ -11,6 +11,7 @@
     "core:window:allow-is-maximized",
     "core:window:allow-close",
     "core:window:allow-start-dragging",
+    "core:window:allow-set-cursor-position",
     "snap-layout:default"
   ]
 }

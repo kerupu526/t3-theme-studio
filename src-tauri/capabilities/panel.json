@@ -1,10 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "panel",
-  "description": "A designer tab popped out into its own window (src-tauri/src/app.rs panel_window). It only closes itself: the page's window.close() would drop the webview and leave an empty window behind.",
+  "description": "A designer tab popped out into its own window (src-tauri/src/app.rs panel_window). It only closes itself: the page's window.close() would drop the webview and leave an empty window behind. It may also move the cursor (the designer's endless drag).",
   "windows": ["panel-*"],
   "remote": { "urls": ["http://127.0.0.1:*"] },
   "permissions": [
-    "core:window:allow-destroy"
+    "core:window:allow-destroy",
+    "core:window:allow-set-cursor-position"
   ]
 }
