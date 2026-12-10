@@ -84,6 +84,27 @@
     tablist,
     h("button", { type: "button", class: "newtab", title: "새 테마 (Ctrl+N)", "aria-label": "새 테마", onclick: () => newThemeDialog() }, ic("plus", 16)),
     h("div", { class: "drag" }));
+  // desktop app (Tauri, no system title bar): our own window buttons. #win-max is also where Windows 11
+  // shows its snap layouts (tauri-plugin-snap-layout puts a native hit-test area over it).
+  const TW = CFG.shell && CFG.shell !== "mac" && window.__TAURI__ && window.__TAURI__.window;
+  if (TW) {
+    const win = TW.getCurrentWindow();
+    const svg = (d) => `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="${d}"/></svg>`;
+    const btn = (id, label, d, fn) => Object.assign(h("button", { type: "button", class: "winbtn", id, title: label, "aria-label": label, onclick: fn }), { innerHTML: svg(d) });
+    const max = btn("win-max", "최대화", "M1.5 1.5h7v7h-7z", () => win.toggleMaximize());
+    const sync = async () => {
+      const m = await win.isMaximized().catch(() => false);
+      max.innerHTML = svg(m ? "M3.5 1.5h5v5M1.5 3.5h5v5h-5z" : "M1.5 1.5h7v7h-7z");
+      max.title = m ? "이전 크기로" : "최대화";
+      max.setAttribute("aria-label", max.title);
+    };
+    win.onResized(sync).catch(() => {});
+    sync();
+    strip.append(h("div", { class: "winctl" },
+      btn("win-min", "최소화", "M1 5.5h8", () => win.minimize()),
+      max,
+      btn("win-close", "닫기", "M1.5 1.5l7 7M8.5 1.5l-7 7", () => win.close())));
+  }
   const homeView = h("section", { class: "view on", id: "view-home", role: "tabpanel", "aria-labelledby": "tab-home" });
   const views = h("main", { class: "views" }, homeView);
   document.body.append(h("div", { class: "shell" }, strip, views), toasts);

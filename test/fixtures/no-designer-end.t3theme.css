@@ -1,0 +1,7 @@
+/*
+ * @id half
+ * @appearance dark
+ */
+.t3-colors-dark { --canvas: #000; --accent: #fff }
+/* @designer-start */
+.x { color: red }

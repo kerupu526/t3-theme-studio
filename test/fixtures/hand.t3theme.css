@@ -1,0 +1,14 @@
+/*
+ * @id hand
+ * @name Hand
+ * @appearance light
+ */
+.t3-colors-light { --canvas: #fff; --accent: #f0f; }
+/* my notes ✨ */
+@media (max-width: 900px) {
+  [data-slot="sidebar"] { display: none }
+}
+@keyframes glow { 50% { box-shadow: 0 0 12px hotpink } }
+
+
+.weird   {color:red;;  }

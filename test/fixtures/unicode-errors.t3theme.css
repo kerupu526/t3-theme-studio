@@ -1,0 +1,33 @@
+/*
+ * 한글 주석 🎨 — 이모지와 한글 뒤의 위치도 맞아야 해요
+ * @id 밤바다
+ * @name 밤바다 🌊
+ * @appearance dark
+ */
+
+/* ── 다크 모드 색 ── 🌙 */
+.t3-colors-dark {
+  --canvas: #0b0614;      /* 배경 🌑 */
+  --accent: var(--x);     /* 오류: var */
+  --unknownRole: #fff;    /* 경고 ✨ */
+  --text: calc(1px);
+  --border: rgb(10 20 30 / 50%);
+  --focus: oklch(0.7 0.1 200) !important;
+  --sidebar: hotpink
+}
+
+/* @designer-start — 🎨 디자이너 */
+@media (max-width: 10px) { .a { color: red } }
+.dark .b, .dark .c { color: blue; }
+:root:not(.dark) .d { color: "한;글"; background: url("./assets/dot.svg") }
+.b, .c { margin: 0 }
+.b, .c { padding: 1px !important; }
+@font-face { font-family: "Fancy 한글"; src: url('./assets/f.woff2') format("woff2"); }
+/* @designer-end */
+
+/* 직접 쓴 CSS 🧪 */
+@import url("x.css");
+.e { background: image-set("a.png" 1x); content: "😀 src(" }
+.f { src: src(x); background: url(https://example.com/😀.png) }
+.g::before { content: '닫히지 않은 문자열
+}

@@ -1,0 +1,53 @@
+/*
+ * T3 Code 테마 — 저장하지 않아도 편집 즉시 T3 Code에 반영돼요.
+ * @id hand
+ * @name Hand
+ * @appearance light
+ */
+
+/* ── 라이트 모드 색 ── */
+.t3-colors-light {
+  /* 기본 (Foundation) */
+  --canvas: #fff;                        /* 앱 배경 (필수 · accent와 함께 전체 팔레트 파생) */
+  /* 브랜드 & 콘텐츠 */
+  --accent: #f0f;                        /* 강조색 (필수) */
+}
+
+/* @designer-start — GUI 디자이너가 관리하는 영역 (직접 고쳐도 되지만 단순 규칙만 유지돼요) */
+@font-face {
+  font-family: "My Font";
+  src: url("./assets/f.woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pretendard";
+  src: url("./assets/f.woff2");
+  font-display: swap;
+}
+.dark [data-slot="sidebar"],
+.dark [data-chat-header] {
+  background: #000 !important;
+  border-radius: 8px !important;
+}
+:root:not(.dark) .chat-markdown {
+  color: oklch(0.5 0.1 200) !important;
+  --x: 1;
+}
+/* @designer-end */
+
+/* my notes ✨ */
+@media (max-width: 900px) {
+  [data-slot="sidebar"] { display: none }
+}
+@keyframes glow { 50% { box-shadow: 0 0 12px hotpink } }
+
+
+.weird   {color:red;;  }
+
+.x { background: url("./assets/dot.svg") repeat; }
+.y { background: url(assets/missing.png); }
+.z { background: url(https://evil.example/a.png); }
+.w { background: url( './assets/dot.svg' ), url(./assets/pix.png); }
+.q { background: url("../../etc/x.png"); }
+.h { background: url(#grad), url(data:image/png;base64,AAAA), url(/abs.png), url(//cdn.x/y.png); }
+.k { background: url("./assets/%ED%95%9C%EA%B8%80.png?v=1#z"); }
