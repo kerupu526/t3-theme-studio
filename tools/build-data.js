@@ -14,7 +14,8 @@ const text = JSON.stringify(data, null, 1) + "\n";
 if (process.argv.includes("--check")) {
   let cur = "";
   try { cur = fs.readFileSync(OUT, "utf8"); } catch {}
-  if (cur !== text) { console.error("src-tauri/data.json is out of date: run node tools/build-data.js"); process.exit(1); }
+  // CI checks out with core.autocrlf, so the file may have CRLF line ends
+  if (cur.replace(/\r\n/g, "\n") !== text) { console.error("src-tauri/data.json is out of date: run node tools/build-data.js"); process.exit(1); }
 } else {
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, text);
