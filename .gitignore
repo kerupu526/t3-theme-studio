@@ -4,3 +4,6 @@ dist/
 *.bak
 # personal working themes at the repo root
 /*.t3theme.css
+src-tauri/target/
+src-tauri/gen/
+spike/

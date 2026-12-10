@@ -1,0 +1,18 @@
+/*
+ * @id crlf
+ * @name CRLF 테마
+ * @appearance light
+ */
+.t3-colors-light {
+  --canvas: #ffffff;
+  --accent: #123456;
+}
+/* @designer-start */
+.x { color: red }
+/* @designer-end */
+
+
+
+.y {	
+  color: blue;   
+}

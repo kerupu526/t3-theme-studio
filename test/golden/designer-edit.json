@@ -1,0 +1,146 @@
+{
+ "input": "designer-edit.t3theme.css",
+ "parse": {
+  "meta": {
+   "id": "hand",
+   "name": "Hand",
+   "appearance": "light"
+  },
+  "colors": {
+   "light": {
+    "canvas": "#fff",
+    "accent": "#f0f"
+   },
+   "dark": {}
+  },
+  "fonts": [
+   {
+    "family": "My Font",
+    "src": "./assets/f.woff2"
+   },
+   {
+    "family": "Pretendard",
+    "src": "./assets/f.woff2"
+   }
+  ],
+  "rules": [
+   {
+    "sel": "[data-slot=\"sidebar\"], [data-chat-header]",
+    "mode": "dark",
+    "props": [
+     [
+      "background",
+      "#000"
+     ],
+     [
+      "border-radius",
+      "8px"
+     ]
+    ]
+   },
+   {
+    "sel": ".chat-markdown",
+    "mode": "light",
+    "props": [
+     [
+      "color",
+      "oklch(0.5 0.1 200)"
+     ],
+     [
+      "--x",
+      "1"
+     ]
+    ]
+   }
+  ],
+  "raw": "/* my notes ✨ */\n@media (max-width: 900px) {\n  [data-slot=\"sidebar\"] { display: none }\n}\n@keyframes glow { 50% { box-shadow: 0 0 12px hotpink } }\n\n\n.weird   {color:red;;  }\n",
+  "css": "@font-face {\n  font-family: \"My Font\";\n  src: url(\"./assets/f.woff2\");\n  font-display: swap;\n}\n@font-face {\n  font-family: \"Pretendard\";\n  src: url(\"./assets/f.woff2\");\n  font-display: swap;\n}\n.dark [data-slot=\"sidebar\"],\n.dark [data-chat-header] {\n  background: #000 !important;\n  border-radius: 8px !important;\n}\n:root:not(.dark) .chat-markdown {\n  color: oklch(0.5 0.1 200) !important;\n  --x: 1;\n}\n\n@media (max-width: 900px) {\n  [data-slot=\"sidebar\"] { display: none }\n}\n@keyframes glow { 50% { box-shadow: 0 0 12px hotpink } }\n\n.weird   {color:red;;  }",
+  "localUrls": [
+   {
+    "start": 435,
+    "end": 458,
+    "value": "./assets/f.woff2"
+   },
+   {
+    "start": 533,
+    "end": 556,
+    "value": "./assets/f.woff2"
+   }
+  ],
+  "diagnostics": []
+ },
+ "model": {
+  "meta": {
+   "id": "hand",
+   "name": "Hand",
+   "appearance": "light"
+  },
+  "colors": {
+   "light": {
+    "canvas": "#fff",
+    "accent": "#f0f"
+   },
+   "dark": {}
+  },
+  "fonts": [
+   {
+    "family": "My Font",
+    "src": "./assets/f.woff2"
+   },
+   {
+    "family": "Pretendard",
+    "src": "./assets/f.woff2"
+   }
+  ],
+  "rules": [
+   {
+    "sel": "[data-slot=\"sidebar\"], [data-chat-header]",
+    "mode": "dark",
+    "props": [
+     [
+      "background",
+      "#000"
+     ],
+     [
+      "border-radius",
+      "8px"
+     ]
+    ]
+   },
+   {
+    "sel": ".chat-markdown",
+    "mode": "light",
+    "props": [
+     [
+      "color",
+      "oklch(0.5 0.1 200)"
+     ],
+     [
+      "--x",
+      "1"
+     ]
+    ]
+   }
+  ],
+  "raw": "/* my notes ✨ */\n@media (max-width: 900px) {\n  [data-slot=\"sidebar\"] { display: none }\n}\n@keyframes glow { 50% { box-shadow: 0 0 12px hotpink } }\n\n\n.weird   {color:red;;  }\n"
+ },
+ "serialized": "/*\n * T3 Code 테마 — 저장하지 않아도 편집 즉시 T3 Code에 반영돼요.\n * @id hand\n * @name Hand\n * @appearance light\n */\n\n/* ── 라이트 모드 색 ── */\n.t3-colors-light {\n  /* 기본 (Foundation) */\n  --canvas: #fff;                        /* 앱 배경 (필수 · accent와 함께 전체 팔레트 파생) */\n  /* 브랜드 & 콘텐츠 */\n  --accent: #f0f;                        /* 강조색 (필수) */\n}\n\n/* @designer-start — GUI 디자이너가 관리하는 영역 (직접 고쳐도 되지만 단순 규칙만 유지돼요) */\n@font-face {\n  font-family: \"My Font\";\n  src: url(\"./assets/f.woff2\");\n  font-display: swap;\n}\n@font-face {\n  font-family: \"Pretendard\";\n  src: url(\"./assets/f.woff2\");\n  font-display: swap;\n}\n.dark [data-slot=\"sidebar\"],\n.dark [data-chat-header] {\n  background: #000 !important;\n  border-radius: 8px !important;\n}\n:root:not(.dark) .chat-markdown {\n  color: oklch(0.5 0.1 200) !important;\n  --x: 1;\n}\n/* @designer-end */\n\n/* my notes ✨ */\n@media (max-width: 900px) {\n  [data-slot=\"sidebar\"] { display: none }\n}\n@keyframes glow { 50% { box-shadow: 0 0 12px hotpink } }\n\n\n.weird   {color:red;;  }\n",
+ "build": {
+  "diagnostics": [],
+  "stats": {
+   "cssChars": 602,
+   "limit": 100000,
+   "assetChars": 39,
+   "assets": [
+    {
+     "path": "./assets/f.woff2",
+     "bytes": 11,
+     "chars": 39
+    }
+   ]
+  },
+  "json": "{\n  \"version\": 1,\n  \"name\": \"Hand\",\n  \"appearance\": \"light\",\n  \"colors\": {\n    \"searchMatchBackground\": \"#ffde8b\",\n    \"searchMatchForeground\": \"#21180a\",\n    \"searchMatchActiveBackground\": \"#eea52b\",\n    \"searchMatchActiveForeground\": \"#21180a\",\n    \"canvas\": \"#fff\",\n    \"chrome\": \"#fcfcfc\",\n    \"toolbar\": \"#fcfcfc\",\n    \"toolbarForeground\": \"#27272a\",\n    \"toolbarBorder\": \"#e4e4e7\",\n    \"toolbarControl\": \"#ffffff\",\n    \"toolbarControlForeground\": \"#27272a\",\n    \"toolbarControlHover\": \"#f4f4f5\",\n    \"surface\": \"#ffffff\",\n    \"surfaceRaised\": \"#fcfcfc\",\n    \"surfaceOverlay\": \"#ffffff\",\n    \"text\": \"#27272a\",\n    \"textMuted\": \"#71717b\",\n    \"border\": \"#e4e4e7\",\n    \"input\": \"#d4d4d8\",\n    \"focus\": \"#1b4ed8\",\n    \"accent\": \"#f0f\",\n    \"accentForeground\": \"#ffffff\",\n    \"secondary\": \"#fafafa\",\n    \"secondaryForeground\": \"#27272a\",\n    \"muted\": \"#fafafa\",\n    \"mutedForeground\": \"#71717b\",\n    \"placeholder\": \"#71717b\",\n    \"secondaryLabel\": \"#71717b\",\n    \"iconMuted\": \"#71717b\",\n    \"error\": \"#fb2c36\",\n    \"errorForeground\": \"#c10007\",\n    \"errorSurface\": \"#fcebec\",\n    \"warning\": \"#fe9a00\",\n    \"warningForeground\": \"#bb4d00\",\n    \"warningSurface\": \"#fcf4e8\",\n    \"update\": \"#1b4ed8\",\n    \"updateForeground\": \"#1b4ed8\",\n    \"updateSurface\": \"#e0e6f7\",\n    \"accentSurface\": \"#f4f4f5\",\n    \"accentSurfaceForeground\": \"#18181b\",\n    \"messageSurface\": \"#f4f4f5\",\n    \"messageForeground\": \"#27272a\",\n    \"messageAction\": \"#1b4ed8\",\n    \"messageActionForeground\": \"#ffffff\",\n    \"messageActionHover\": \"#3160db\",\n    \"codeBackground\": \"#ffffff\",\n    \"codeForeground\": \"#27272a\",\n    \"sidebar\": \"#fafafa\",\n    \"sidebarForeground\": \"#27272a\",\n    \"sidebarMutedForeground\": \"#71717b\",\n    \"sidebarControlSurface\": \"#f4f4f5\",\n    \"sidebarRowHover\": \"#fcfcfc\",\n    \"sidebarRowActive\": \"#ffffff\",\n    \"sidebarRowSelected\": \"#ffffff\",\n    \"sidebarBorder\": \"#e4e4e7\",\n    \"terminalBackground\": \"#fcfcfc\",\n    \"terminalForeground\": \"#27272a\",\n    \"terminalCursor\": \"#26384e\",\n    \"terminalSelection\": \"#d0d6dd\",\n    \"terminalScrollbar\": \"#d6d6d6\",\n    \"terminalScrollbarHover\": \"#bdbdbd\"\n  },\n  \"css\": \"@font-face {\\n  font-family: \\\"My Font\\\";\\n  src: url(\\\"data:font/woff2;base64,d09GMgABAAAAAAA=\\\");\\n  font-display: swap;\\n}\\n@font-face {\\n  font-family: \\\"Pretendard\\\";\\n  src: url(\\\"data:font/woff2;base64,d09GMgABAAAAAAA=\\\");\\n  font-display: swap;\\n}\\n.dark [data-slot=\\\"sidebar\\\"],\\n.dark [data-chat-header] {\\n  background: #000 !important;\\n  border-radius: 8px !important;\\n}\\n:root:not(.dark) .chat-markdown {\\n  color: oklch(0.5 0.1 200) !important;\\n  --x: 1;\\n}\\n\\n@media (max-width: 900px) {\\n  [data-slot=\\\"sidebar\\\"] { display: none }\\n}\\n@keyframes glow { 50% { box-shadow: 0 0 12px hotpink } }\\n\\n.weird   {color:red;;  }\"\n}\n"
+ },
+ "buildNoBase": "{\n  \"version\": 1,\n  \"name\": \"Hand\",\n  \"appearance\": \"light\",\n  \"colors\": {\n    \"searchMatchBackground\": \"#ffde8b\",\n    \"searchMatchForeground\": \"#21180a\",\n    \"searchMatchActiveBackground\": \"#eea52b\",\n    \"searchMatchActiveForeground\": \"#21180a\",\n    \"canvas\": \"#fff\",\n    \"chrome\": \"#fcfcfc\",\n    \"toolbar\": \"#fcfcfc\",\n    \"toolbarForeground\": \"#27272a\",\n    \"toolbarBorder\": \"#e4e4e7\",\n    \"toolbarControl\": \"#ffffff\",\n    \"toolbarControlForeground\": \"#27272a\",\n    \"toolbarControlHover\": \"#f4f4f5\",\n    \"surface\": \"#ffffff\",\n    \"surfaceRaised\": \"#fcfcfc\",\n    \"surfaceOverlay\": \"#ffffff\",\n    \"text\": \"#27272a\",\n    \"textMuted\": \"#71717b\",\n    \"border\": \"#e4e4e7\",\n    \"input\": \"#d4d4d8\",\n    \"focus\": \"#1b4ed8\",\n    \"accent\": \"#f0f\",\n    \"accentForeground\": \"#ffffff\",\n    \"secondary\": \"#fafafa\",\n    \"secondaryForeground\": \"#27272a\",\n    \"muted\": \"#fafafa\",\n    \"mutedForeground\": \"#71717b\",\n    \"placeholder\": \"#71717b\",\n    \"secondaryLabel\": \"#71717b\",\n    \"iconMuted\": \"#71717b\",\n    \"error\": \"#fb2c36\",\n    \"errorForeground\": \"#c10007\",\n    \"errorSurface\": \"#fcebec\",\n    \"warning\": \"#fe9a00\",\n    \"warningForeground\": \"#bb4d00\",\n    \"warningSurface\": \"#fcf4e8\",\n    \"update\": \"#1b4ed8\",\n    \"updateForeground\": \"#1b4ed8\",\n    \"updateSurface\": \"#e0e6f7\",\n    \"accentSurface\": \"#f4f4f5\",\n    \"accentSurfaceForeground\": \"#18181b\",\n    \"messageSurface\": \"#f4f4f5\",\n    \"messageForeground\": \"#27272a\",\n    \"messageAction\": \"#1b4ed8\",\n    \"messageActionForeground\": \"#ffffff\",\n    \"messageActionHover\": \"#3160db\",\n    \"codeBackground\": \"#ffffff\",\n    \"codeForeground\": \"#27272a\",\n    \"sidebar\": \"#fafafa\",\n    \"sidebarForeground\": \"#27272a\",\n    \"sidebarMutedForeground\": \"#71717b\",\n    \"sidebarControlSurface\": \"#f4f4f5\",\n    \"sidebarRowHover\": \"#fcfcfc\",\n    \"sidebarRowActive\": \"#ffffff\",\n    \"sidebarRowSelected\": \"#ffffff\",\n    \"sidebarBorder\": \"#e4e4e7\",\n    \"terminalBackground\": \"#fcfcfc\",\n    \"terminalForeground\": \"#27272a\",\n    \"terminalCursor\": \"#26384e\",\n    \"terminalSelection\": \"#d0d6dd\",\n    \"terminalScrollbar\": \"#d6d6d6\",\n    \"terminalScrollbarHover\": \"#bdbdbd\"\n  },\n  \"css\": \"@font-face {\\n  font-family: \\\"My Font\\\";\\n  src: url(\\\"./assets/f.woff2\\\");\\n  font-display: swap;\\n}\\n@font-face {\\n  font-family: \\\"Pretendard\\\";\\n  src: url(\\\"./assets/f.woff2\\\");\\n  font-display: swap;\\n}\\n.dark [data-slot=\\\"sidebar\\\"],\\n.dark [data-chat-header] {\\n  background: #000 !important;\\n  border-radius: 8px !important;\\n}\\n:root:not(.dark) .chat-markdown {\\n  color: oklch(0.5 0.1 200) !important;\\n  --x: 1;\\n}\\n\\n@media (max-width: 900px) {\\n  [data-slot=\\\"sidebar\\\"] { display: none }\\n}\\n@keyframes glow { 50% { box-shadow: 0 0 12px hotpink } }\\n\\n.weird   {color:red;;  }\"\n}\n",
+ "ok": true
+}

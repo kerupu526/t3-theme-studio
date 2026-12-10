@@ -1,0 +1,244 @@
+{
+ "input": "unicode-errors.t3theme.css",
+ "parse": {
+  "meta": {
+   "id": "밤바다",
+   "name": "밤바다 🌊",
+   "appearance": "dark"
+  },
+  "colors": {
+   "light": {},
+   "dark": {
+    "canvas": "#0b0614",
+    "border": "rgb(10 20 30 / 50%)",
+    "sidebar": "hotpink"
+   }
+  },
+  "fonts": [
+   {
+    "family": "Fancy 한글",
+    "src": "./assets/f.woff2"
+   }
+  ],
+  "rules": [
+   {
+    "sel": ".b, .c",
+    "mode": "dark",
+    "props": [
+     [
+      "color",
+      "blue"
+     ]
+    ]
+   },
+   {
+    "sel": ".d",
+    "mode": "light",
+    "props": [
+     [
+      "color",
+      "\"한;글\""
+     ],
+     [
+      "background",
+      "url(\"./assets/dot.svg\")"
+     ]
+    ]
+   },
+   {
+    "sel": ".b, .c",
+    "mode": "all",
+    "props": [
+     [
+      "margin",
+      "0"
+     ],
+     [
+      "padding",
+      "1px"
+     ]
+    ]
+   }
+  ],
+  "raw": "/* 직접 쓴 CSS 🧪 */\n@import url(\"x.css\");\n.e { background: image-set(\"a.png\" 1x); content: \"😀 src(\" }\n.f { src: src(x); background: url(https://example.com/😀.png) }\n.g::before { content: '닫히지 않은 문자열\n}\n",
+  "css": "@media (max-width: 10px) { .a { color: red } }\n.dark .b, .dark .c { color: blue; }\n:root:not(.dark) .d { color: \"한;글\"; background: url(\"./assets/dot.svg\") }\n.b, .c { margin: 0 }\n.b, .c { padding: 1px !important; }\n@font-face { font-family: \"Fancy 한글\"; src: url('./assets/f.woff2') format(\"woff2\"); }\n\n@import url(\"x.css\");\n.e { background: image-set(\"a.png\" 1x); content: \"😀 src(\" }\n.f { src: src(x); background: url(https://example.com/😀.png) }\n.g::before { content: '닫히지 않은 문자열\n}",
+  "localUrls": [
+   {
+    "start": 530,
+    "end": 553,
+    "value": "./assets/dot.svg"
+   },
+   {
+    "start": 656,
+    "end": 679,
+    "value": "./assets/f.woff2"
+   },
+   {
+    "start": 746,
+    "end": 758,
+    "value": "x.css"
+   }
+  ],
+  "diagnostics": [
+   {
+    "start": 0,
+    "end": 89,
+    "severity": "error",
+    "message": "@id \"밤바다\"는 소문자/숫자/하이픈만 쓸 수 있어요"
+   },
+   {
+    "start": 398,
+    "end": 424,
+    "severity": "warning",
+    "message": "디자이너 영역의 @규칙은 GUI가 다시 쓸 때 사라져요. 아래 '직접 작성 CSS'로 옮기세요"
+   },
+   {
+    "start": 172,
+    "end": 191,
+    "severity": "error",
+    "message": "\"var(--x)\"는 리터럴 색이 아니에요 (#hex, rgb(), oklch() 등만 가능, var() 불가)"
+   },
+   {
+    "start": 212,
+    "end": 225,
+    "severity": "warning",
+    "message": "알 수 없는 색 역할 \"unknownRole\" — 무시돼요"
+   },
+   {
+    "start": 249,
+    "end": 267,
+    "severity": "error",
+    "message": "\"calc(1px)\"는 리터럴 색이 아니에요 (#hex, rgb(), oklch() 등만 가능, var() 불가)"
+   },
+   {
+    "start": 303,
+    "end": 342,
+    "severity": "error",
+    "message": "\"oklch(0.7 0.1 200) !important\"는 리터럴 색이 아니에요 (#hex, rgb(), oklch() 등만 가능, var() 불가)"
+   },
+   {
+    "start": 738,
+    "end": 745,
+    "severity": "error",
+    "message": "@import는 허용되지 않아요 (파일을 불러올 수 없음). 에셋은 assets/ 폴더 + url(\"./assets/파일\")로"
+   },
+   {
+    "start": 777,
+    "end": 787,
+    "severity": "error",
+    "message": "image-set()은 허용되지 않아요"
+   },
+   {
+    "start": 813,
+    "end": 817,
+    "severity": "error",
+    "message": "src()는 허용되지 않아요 (url()을 쓰세요)"
+   },
+   {
+    "start": 831,
+    "end": 835,
+    "severity": "error",
+    "message": "src()는 허용되지 않아요 (url()을 쓰세요)"
+   },
+   {
+    "start": 851,
+    "end": 882,
+    "severity": "error",
+    "message": "외부 url()은 앱이 지워요 (background 전체가 무효가 됨). 파일은 assets/ 폴더에 넣고 url(\"./assets/파일명\")으로 쓰세요"
+   }
+  ]
+ },
+ "model": {
+  "meta": {
+   "id": "밤바다",
+   "name": "밤바다 🌊",
+   "appearance": "dark"
+  },
+  "colors": {
+   "light": {},
+   "dark": {
+    "canvas": "#0b0614",
+    "border": "rgb(10 20 30 / 50%)",
+    "sidebar": "hotpink"
+   }
+  },
+  "fonts": [
+   {
+    "family": "Fancy 한글",
+    "src": "./assets/f.woff2"
+   }
+  ],
+  "rules": [
+   {
+    "sel": ".b, .c",
+    "mode": "dark",
+    "props": [
+     [
+      "color",
+      "blue"
+     ]
+    ]
+   },
+   {
+    "sel": ".d",
+    "mode": "light",
+    "props": [
+     [
+      "color",
+      "\"한;글\""
+     ],
+     [
+      "background",
+      "url(\"./assets/dot.svg\")"
+     ]
+    ]
+   },
+   {
+    "sel": ".b, .c",
+    "mode": "all",
+    "props": [
+     [
+      "margin",
+      "0"
+     ],
+     [
+      "padding",
+      "1px"
+     ]
+    ]
+   }
+  ],
+  "raw": "/* 직접 쓴 CSS 🧪 */\n@import url(\"x.css\");\n.e { background: image-set(\"a.png\" 1x); content: \"😀 src(\" }\n.f { src: src(x); background: url(https://example.com/😀.png) }\n.g::before { content: '닫히지 않은 문자열\n}\n"
+ },
+ "serialized": "/*\n * T3 Code 테마 — 저장하지 않아도 편집 즉시 T3 Code에 반영돼요.\n * @id 밤바다\n * @name 밤바다 🌊\n * @appearance dark\n */\n\n/* ── 다크 모드 색 ── */\n.t3-colors-dark {\n  /* 기본 (Foundation) */\n  --canvas: #0b0614;                        /* 앱 배경 (필수 · accent와 함께 전체 팔레트 파생) */\n  --border: rgb(10 20 30 / 50%);                        /* 테두리 */\n  /* 사이드바 */\n  --sidebar: hotpink;                       /* 사이드바 배경 */\n}\n\n/* @designer-start — GUI 디자이너가 관리하는 영역 (직접 고쳐도 되지만 단순 규칙만 유지돼요) */\n@font-face {\n  font-family: \"Fancy 한글\";\n  src: url(\"./assets/f.woff2\");\n  font-display: swap;\n}\n.dark .b,\n.dark .c {\n  color: blue !important;\n}\n:root:not(.dark) .d {\n  color: \"한;글\" !important;\n  background: url(\"./assets/dot.svg\") !important;\n}\n.b, .c {\n  margin: 0 !important;\n  padding: 1px !important;\n}\n/* @designer-end */\n\n/* 직접 쓴 CSS 🧪 */\n@import url(\"x.css\");\n.e { background: image-set(\"a.png\" 1x); content: \"😀 src(\" }\n.f { src: src(x); background: url(https://example.com/😀.png) }\n.g::before { content: '닫히지 않은 문자열\n}\n",
+ "build": {
+  "diagnostics": [
+   {
+    "start": 746,
+    "end": 758,
+    "severity": "error",
+    "message": "x.css: 파일이 없어요"
+   }
+  ],
+  "stats": {
+   "cssChars": 685,
+   "limit": 100000,
+   "assetChars": 234,
+   "assets": [
+    {
+     "path": "./assets/dot.svg",
+     "bytes": 163,
+     "chars": 195
+    },
+    {
+     "path": "./assets/f.woff2",
+     "bytes": 11,
+     "chars": 39
+    }
+   ]
+  },
+  "json": "{\n  \"version\": 1,\n  \"name\": \"밤바다 🌊\",\n  \"appearance\": \"dark\",\n  \"colors\": {\n    \"searchMatchBackground\": \"#8c6c1f\",\n    \"searchMatchForeground\": \"#f5f5f5\",\n    \"searchMatchActiveBackground\": \"#eea52b\",\n    \"searchMatchActiveForeground\": \"#21180a\",\n    \"canvas\": \"#0b0614\",\n    \"chrome\": \"#0a0a0a\",\n    \"toolbar\": \"#0a0a0a\",\n    \"toolbarForeground\": \"#f5f5f5\",\n    \"toolbarBorder\": \"#191919\",\n    \"toolbarControl\": \"#111111\",\n    \"toolbarControlForeground\": \"#f5f5f5\",\n    \"toolbarControlHover\": \"#141414\",\n    \"surface\": \"#111111\",\n    \"surfaceRaised\": \"#111111\",\n    \"surfaceOverlay\": \"#111111\",\n    \"text\": \"#f5f5f5\",\n    \"textMuted\": \"#818181\",\n    \"border\": \"rgb(10 20 30 / 50%)\",\n    \"input\": \"#1e1e1e\",\n    \"focus\": \"#346bf1\",\n    \"accent\": \"#346bf1\",\n    \"accentForeground\": \"#ffffff\",\n    \"secondary\": \"#111111\",\n    \"secondaryForeground\": \"#f5f5f5\",\n    \"muted\": \"#111111\",\n    \"mutedForeground\": \"#818181\",\n    \"placeholder\": \"#818181\",\n    \"secondaryLabel\": \"#818181\",\n    \"iconMuted\": \"#818181\",\n    \"error\": \"#fb414a\",\n    \"errorForeground\": \"#ff6467\",\n    \"errorSurface\": \"#301214\",\n    \"warning\": \"#fe9a00\",\n    \"warningForeground\": \"#ffb900\",\n    \"warningSurface\": \"#312108\",\n    \"update\": \"#346bf1\",\n    \"updateForeground\": \"#51a2ff\",\n    \"updateSurface\": \"#121b34\",\n    \"accentSurface\": \"#141414\",\n    \"accentSurfaceForeground\": \"#f5f5f5\",\n    \"messageSurface\": \"#141414\",\n    \"messageForeground\": \"#f5f5f5\",\n    \"messageAction\": \"#346bf1\",\n    \"messageActionForeground\": \"#ffffff\",\n    \"messageActionHover\": \"#3061d9\",\n    \"codeBackground\": \"#111111\",\n    \"codeForeground\": \"#f5f5f5\",\n    \"sidebar\": \"hotpink\",\n    \"sidebarForeground\": \"#f1f3f7\",\n    \"sidebarMutedForeground\": \"#a3a3a3\",\n    \"sidebarControlSurface\": \"#0a0a0a\",\n    \"sidebarRowHover\": \"#131313\",\n    \"sidebarRowActive\": \"#1a1b1b\",\n    \"sidebarRowSelected\": \"#111111\",\n    \"sidebarBorder\": \"#141414\",\n    \"terminalBackground\": \"#0a0a0a\",\n    \"terminalForeground\": \"#f5f5f5\",\n    \"terminalCursor\": \"#b4cbff\",\n    \"terminalSelection\": \"#343a47\",\n    \"terminalScrollbar\": \"#222222\",\n    \"terminalScrollbarHover\": \"#363636\"\n  },\n  \"css\": \"@media (max-width: 10px) { .a { color: red } }\\n.dark .b, .dark .c { color: blue; }\\n:root:not(.dark) .d { color: \\\"한;글\\\"; background: url(\\\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Ccircle cx='2' cy='2' r='1' fill='%23ff2d95'/%3E %3Ctext%3E%7Ba%7Cb%5Ec%60d%5Ce%7D 50%25%3C/text%3E%3C/svg%3E\\\") }\\n.b, .c { margin: 0 }\\n.b, .c { padding: 1px !important; }\\n@font-face { font-family: \\\"Fancy 한글\\\"; src: url(\\\"data:font/woff2;base64,d09GMgABAAAAAAA=\\\") format(\\\"woff2\\\"); }\\n\\n@import url(\\\"x.css\\\");\\n.e { background: image-set(\\\"a.png\\\" 1x); content: \\\"😀 src(\\\" }\\n.f { src: src(x); background: url(https://example.com/😀.png) }\\n.g::before { content: '닫히지 않은 문자열\\n}\"\n}\n"
+ },
+ "buildNoBase": "{\n  \"version\": 1,\n  \"name\": \"밤바다 🌊\",\n  \"appearance\": \"dark\",\n  \"colors\": {\n    \"searchMatchBackground\": \"#8c6c1f\",\n    \"searchMatchForeground\": \"#f5f5f5\",\n    \"searchMatchActiveBackground\": \"#eea52b\",\n    \"searchMatchActiveForeground\": \"#21180a\",\n    \"canvas\": \"#0b0614\",\n    \"chrome\": \"#0a0a0a\",\n    \"toolbar\": \"#0a0a0a\",\n    \"toolbarForeground\": \"#f5f5f5\",\n    \"toolbarBorder\": \"#191919\",\n    \"toolbarControl\": \"#111111\",\n    \"toolbarControlForeground\": \"#f5f5f5\",\n    \"toolbarControlHover\": \"#141414\",\n    \"surface\": \"#111111\",\n    \"surfaceRaised\": \"#111111\",\n    \"surfaceOverlay\": \"#111111\",\n    \"text\": \"#f5f5f5\",\n    \"textMuted\": \"#818181\",\n    \"border\": \"rgb(10 20 30 / 50%)\",\n    \"input\": \"#1e1e1e\",\n    \"focus\": \"#346bf1\",\n    \"accent\": \"#346bf1\",\n    \"accentForeground\": \"#ffffff\",\n    \"secondary\": \"#111111\",\n    \"secondaryForeground\": \"#f5f5f5\",\n    \"muted\": \"#111111\",\n    \"mutedForeground\": \"#818181\",\n    \"placeholder\": \"#818181\",\n    \"secondaryLabel\": \"#818181\",\n    \"iconMuted\": \"#818181\",\n    \"error\": \"#fb414a\",\n    \"errorForeground\": \"#ff6467\",\n    \"errorSurface\": \"#301214\",\n    \"warning\": \"#fe9a00\",\n    \"warningForeground\": \"#ffb900\",\n    \"warningSurface\": \"#312108\",\n    \"update\": \"#346bf1\",\n    \"updateForeground\": \"#51a2ff\",\n    \"updateSurface\": \"#121b34\",\n    \"accentSurface\": \"#141414\",\n    \"accentSurfaceForeground\": \"#f5f5f5\",\n    \"messageSurface\": \"#141414\",\n    \"messageForeground\": \"#f5f5f5\",\n    \"messageAction\": \"#346bf1\",\n    \"messageActionForeground\": \"#ffffff\",\n    \"messageActionHover\": \"#3061d9\",\n    \"codeBackground\": \"#111111\",\n    \"codeForeground\": \"#f5f5f5\",\n    \"sidebar\": \"hotpink\",\n    \"sidebarForeground\": \"#f1f3f7\",\n    \"sidebarMutedForeground\": \"#a3a3a3\",\n    \"sidebarControlSurface\": \"#0a0a0a\",\n    \"sidebarRowHover\": \"#131313\",\n    \"sidebarRowActive\": \"#1a1b1b\",\n    \"sidebarRowSelected\": \"#111111\",\n    \"sidebarBorder\": \"#141414\",\n    \"terminalBackground\": \"#0a0a0a\",\n    \"terminalForeground\": \"#f5f5f5\",\n    \"terminalCursor\": \"#b4cbff\",\n    \"terminalSelection\": \"#343a47\",\n    \"terminalScrollbar\": \"#222222\",\n    \"terminalScrollbarHover\": \"#363636\"\n  },\n  \"css\": \"@media (max-width: 10px) { .a { color: red } }\\n.dark .b, .dark .c { color: blue; }\\n:root:not(.dark) .d { color: \\\"한;글\\\"; background: url(\\\"./assets/dot.svg\\\") }\\n.b, .c { margin: 0 }\\n.b, .c { padding: 1px !important; }\\n@font-face { font-family: \\\"Fancy 한글\\\"; src: url('./assets/f.woff2') format(\\\"woff2\\\"); }\\n\\n@import url(\\\"x.css\\\");\\n.e { background: image-set(\\\"a.png\\\" 1x); content: \\\"😀 src(\\\" }\\n.f { src: src(x); background: url(https://example.com/😀.png) }\\n.g::before { content: '닫히지 않은 문자열\\n}\"\n}\n",
+ "ok": false
+}

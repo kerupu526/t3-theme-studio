@@ -40,7 +40,12 @@ button { cursor: default; }
 .strip { display: flex; align-items: flex-end; gap: 2px; padding: 0 8px; background: var(--strip); min-width: 0; user-select: none; }
 .shell-app .strip { -webkit-app-region: drag; }
 .shell-app .strip button, .shell-app .strip [role="tab"] { -webkit-app-region: no-drag; }
-.shell-win .strip, .shell-linux .strip { padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 146px)) + 8px); }
+.shell-win .strip, .shell-linux .strip { padding-right: 0; }
+.winctl { display: flex; align-self: stretch; flex: none; margin-left: 8px; -webkit-app-region: no-drag; }
+.winbtn { width: 46px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--text-2); }
+.winbtn:hover, .winbtn.is-hovered { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.winbtn:active { background: rgba(255, 255, 255, 0.05); }
+#win-close:hover { background: #c42b1c; color: #fff; }
 .shell-mac .strip { padding-left: 80px; }
 .strip .logo { width: 28px; height: 40px; display: grid; place-items: center; flex: none; margin-right: 4px; }
 .strip .logo svg { width: 20px; height: 20px; display: block; }

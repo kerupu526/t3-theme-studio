@@ -1,0 +1,75 @@
+{
+ "input": "crlf.t3theme.css",
+ "parse": {
+  "meta": {
+   "id": "crlf",
+   "name": "CRLF 테마",
+   "appearance": "light"
+  },
+  "colors": {
+   "light": {
+    "canvas": "#ffffff",
+    "accent": "#123456"
+   },
+   "dark": {}
+  },
+  "fonts": [],
+  "rules": [
+   {
+    "sel": ".x",
+    "mode": "all",
+    "props": [
+     [
+      "color",
+      "red"
+     ]
+    ]
+   }
+  ],
+  "raw": ".y {\t\r\n  color: blue;   \r\n}\n",
+  "css": ".x { color: red }\r\n\r\n\r\n\r\n\r\n.y {\r\n  color: blue;\r\n}",
+  "localUrls": [],
+  "diagnostics": []
+ },
+ "model": {
+  "meta": {
+   "id": "crlf",
+   "name": "CRLF 테마",
+   "appearance": "light"
+  },
+  "colors": {
+   "light": {
+    "canvas": "#ffffff",
+    "accent": "#123456"
+   },
+   "dark": {}
+  },
+  "fonts": [],
+  "rules": [
+   {
+    "sel": ".x",
+    "mode": "all",
+    "props": [
+     [
+      "color",
+      "red"
+     ]
+    ]
+   }
+  ],
+  "raw": ".y {\t\r\n  color: blue;   \r\n}\n"
+ },
+ "serialized": "/*\n * T3 Code 테마 — 저장하지 않아도 편집 즉시 T3 Code에 반영돼요.\n * @id crlf\n * @name CRLF 테마\n * @appearance light\n */\n\n/* ── 라이트 모드 색 ── */\n.t3-colors-light {\n  /* 기본 (Foundation) */\n  --canvas: #ffffff;                        /* 앱 배경 (필수 · accent와 함께 전체 팔레트 파생) */\n  /* 브랜드 & 콘텐츠 */\n  --accent: #123456;                        /* 강조색 (필수) */\n}\n\n/* @designer-start — GUI 디자이너가 관리하는 영역 (직접 고쳐도 되지만 단순 규칙만 유지돼요) */\n.x {\n  color: red !important;\n}\n/* @designer-end */\n\n.y {\t\r\n  color: blue;   \r\n}\n",
+ "build": {
+  "diagnostics": [],
+  "stats": {
+   "cssChars": 50,
+   "limit": 100000,
+   "assetChars": 0,
+   "assets": []
+  },
+  "json": "{\n  \"version\": 1,\n  \"name\": \"CRLF 테마\",\n  \"appearance\": \"light\",\n  \"colors\": {\n    \"searchMatchBackground\": \"#ffde8b\",\n    \"searchMatchForeground\": \"#21180a\",\n    \"searchMatchActiveBackground\": \"#eea52b\",\n    \"searchMatchActiveForeground\": \"#21180a\",\n    \"canvas\": \"#ffffff\",\n    \"chrome\": \"#fcfcfc\",\n    \"toolbar\": \"#fcfcfc\",\n    \"toolbarForeground\": \"#27272a\",\n    \"toolbarBorder\": \"#e4e4e7\",\n    \"toolbarControl\": \"#ffffff\",\n    \"toolbarControlForeground\": \"#27272a\",\n    \"toolbarControlHover\": \"#f4f4f5\",\n    \"surface\": \"#ffffff\",\n    \"surfaceRaised\": \"#fcfcfc\",\n    \"surfaceOverlay\": \"#ffffff\",\n    \"text\": \"#27272a\",\n    \"textMuted\": \"#71717b\",\n    \"border\": \"#e4e4e7\",\n    \"input\": \"#d4d4d8\",\n    \"focus\": \"#1b4ed8\",\n    \"accent\": \"#123456\",\n    \"accentForeground\": \"#ffffff\",\n    \"secondary\": \"#fafafa\",\n    \"secondaryForeground\": \"#27272a\",\n    \"muted\": \"#fafafa\",\n    \"mutedForeground\": \"#71717b\",\n    \"placeholder\": \"#71717b\",\n    \"secondaryLabel\": \"#71717b\",\n    \"iconMuted\": \"#71717b\",\n    \"error\": \"#fb2c36\",\n    \"errorForeground\": \"#c10007\",\n    \"errorSurface\": \"#fcebec\",\n    \"warning\": \"#fe9a00\",\n    \"warningForeground\": \"#bb4d00\",\n    \"warningSurface\": \"#fcf4e8\",\n    \"update\": \"#1b4ed8\",\n    \"updateForeground\": \"#1b4ed8\",\n    \"updateSurface\": \"#e0e6f7\",\n    \"accentSurface\": \"#f4f4f5\",\n    \"accentSurfaceForeground\": \"#18181b\",\n    \"messageSurface\": \"#f4f4f5\",\n    \"messageForeground\": \"#27272a\",\n    \"messageAction\": \"#1b4ed8\",\n    \"messageActionForeground\": \"#ffffff\",\n    \"messageActionHover\": \"#3160db\",\n    \"codeBackground\": \"#ffffff\",\n    \"codeForeground\": \"#27272a\",\n    \"sidebar\": \"#fafafa\",\n    \"sidebarForeground\": \"#27272a\",\n    \"sidebarMutedForeground\": \"#71717b\",\n    \"sidebarControlSurface\": \"#f4f4f5\",\n    \"sidebarRowHover\": \"#fcfcfc\",\n    \"sidebarRowActive\": \"#ffffff\",\n    \"sidebarRowSelected\": \"#ffffff\",\n    \"sidebarBorder\": \"#e4e4e7\",\n    \"terminalBackground\": \"#fcfcfc\",\n    \"terminalForeground\": \"#27272a\",\n    \"terminalCursor\": \"#26384e\",\n    \"terminalSelection\": \"#d0d6dd\",\n    \"terminalScrollbar\": \"#d6d6d6\",\n    \"terminalScrollbarHover\": \"#bdbdbd\"\n  },\n  \"css\": \".x { color: red }\\r\\n\\r\\n\\r\\n\\r\\n\\r\\n.y {\\r\\n  color: blue;\\r\\n}\"\n}\n"
+ },
+ "buildNoBase": "{\n  \"version\": 1,\n  \"name\": \"CRLF 테마\",\n  \"appearance\": \"light\",\n  \"colors\": {\n    \"searchMatchBackground\": \"#ffde8b\",\n    \"searchMatchForeground\": \"#21180a\",\n    \"searchMatchActiveBackground\": \"#eea52b\",\n    \"searchMatchActiveForeground\": \"#21180a\",\n    \"canvas\": \"#ffffff\",\n    \"chrome\": \"#fcfcfc\",\n    \"toolbar\": \"#fcfcfc\",\n    \"toolbarForeground\": \"#27272a\",\n    \"toolbarBorder\": \"#e4e4e7\",\n    \"toolbarControl\": \"#ffffff\",\n    \"toolbarControlForeground\": \"#27272a\",\n    \"toolbarControlHover\": \"#f4f4f5\",\n    \"surface\": \"#ffffff\",\n    \"surfaceRaised\": \"#fcfcfc\",\n    \"surfaceOverlay\": \"#ffffff\",\n    \"text\": \"#27272a\",\n    \"textMuted\": \"#71717b\",\n    \"border\": \"#e4e4e7\",\n    \"input\": \"#d4d4d8\",\n    \"focus\": \"#1b4ed8\",\n    \"accent\": \"#123456\",\n    \"accentForeground\": \"#ffffff\",\n    \"secondary\": \"#fafafa\",\n    \"secondaryForeground\": \"#27272a\",\n    \"muted\": \"#fafafa\",\n    \"mutedForeground\": \"#71717b\",\n    \"placeholder\": \"#71717b\",\n    \"secondaryLabel\": \"#71717b\",\n    \"iconMuted\": \"#71717b\",\n    \"error\": \"#fb2c36\",\n    \"errorForeground\": \"#c10007\",\n    \"errorSurface\": \"#fcebec\",\n    \"warning\": \"#fe9a00\",\n    \"warningForeground\": \"#bb4d00\",\n    \"warningSurface\": \"#fcf4e8\",\n    \"update\": \"#1b4ed8\",\n    \"updateForeground\": \"#1b4ed8\",\n    \"updateSurface\": \"#e0e6f7\",\n    \"accentSurface\": \"#f4f4f5\",\n    \"accentSurfaceForeground\": \"#18181b\",\n    \"messageSurface\": \"#f4f4f5\",\n    \"messageForeground\": \"#27272a\",\n    \"messageAction\": \"#1b4ed8\",\n    \"messageActionForeground\": \"#ffffff\",\n    \"messageActionHover\": \"#3160db\",\n    \"codeBackground\": \"#ffffff\",\n    \"codeForeground\": \"#27272a\",\n    \"sidebar\": \"#fafafa\",\n    \"sidebarForeground\": \"#27272a\",\n    \"sidebarMutedForeground\": \"#71717b\",\n    \"sidebarControlSurface\": \"#f4f4f5\",\n    \"sidebarRowHover\": \"#fcfcfc\",\n    \"sidebarRowActive\": \"#ffffff\",\n    \"sidebarRowSelected\": \"#ffffff\",\n    \"sidebarBorder\": \"#e4e4e7\",\n    \"terminalBackground\": \"#fcfcfc\",\n    \"terminalForeground\": \"#27272a\",\n    \"terminalCursor\": \"#26384e\",\n    \"terminalSelection\": \"#d0d6dd\",\n    \"terminalScrollbar\": \"#d6d6d6\",\n    \"terminalScrollbarHover\": \"#bdbdbd\"\n  },\n  \"css\": \".x { color: red }\\r\\n\\r\\n\\r\\n\\r\\n\\r\\n.y {\\r\\n  color: blue;\\r\\n}\"\n}\n",
+ "ok": true
+}

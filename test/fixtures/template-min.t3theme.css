@@ -1,0 +1,39 @@
+/*
+ * T3 Code 테마 — 저장하지 않아도 편집 즉시 T3 Code에 반영돼요.
+ * @id mini
+ * @name Mini
+ * @appearance dark
+ */
+
+/* ── 다크 모드 색 ── */
+.t3-colors-dark {
+  /* 기본 (Foundation) */
+  --canvas: #0a0a0a;                        /* 앱 배경 (필수 · accent와 함께 전체 팔레트 파생) */
+  --text: #f5f5f5;                          /* 본문 글자 */
+  --border: #191919;                        /* 테두리 */
+  /* 브랜드 & 콘텐츠 */
+  --accent: #346bf1;                        /* 강조색 (필수) */
+  --messageSurface: #141414;                /* 사용자 메시지 말풍선 */
+  --messageAction: #346bf1;                 /* 주 버튼 (전송 등) */
+  --codeBackground: #111111;                /* 코드 배경 */
+  /* 사이드바 */
+  --sidebar: #000000;                       /* 사이드바 배경 */
+}
+
+/* @designer-start — GUI 디자이너가 관리하는 영역 (직접 고쳐도 되지만 단순 규칙만 유지돼요) */
+[data-user-message-bubble] {
+  border-radius: 14px !important;
+}
+.chat-markdown-codeblock {
+  border-radius: 10px !important;
+}
+/* @designer-end */
+
+/* ── 직접 작성 CSS ──  앱 스타일 뒤에 적용돼요. 안 먹히면 !important.
+   한쪽 모드만: .dark ...  /  :root:not(.dark) ...
+   에셋: 이 파일 옆 assets/ 폴더에 넣고 url("./assets/파일명") — 자동으로 내장돼요.
+   Ctrl+Space 로 안정 셀렉터 / 앱 변수 자동완성. */
+
+svg.lucide {
+  stroke-width: 1.75;
+}

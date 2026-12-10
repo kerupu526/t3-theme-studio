@@ -1,0 +1,166 @@
+/*
+ * T3 Code 테마 — 저장하지 않아도 편집 즉시 T3 Code에 반영돼요.
+ * @id neon
+ * @name Neon
+ * @appearance dark
+ */
+
+/* ── 다크 모드 색 ── */
+.t3-colors-dark {
+  /* 기본 (Foundation) */
+  --canvas: #0a0a0a;                        /* 앱 배경 (필수 · accent와 함께 전체 팔레트 파생) */
+  --chrome: #0a0a0a;                        /* 창 테두리/타이틀바 배경 */
+  --toolbar: #0a0a0a;                       /* 툴바 배경 */
+  --toolbarForeground: #f5f5f5;             /* 툴바 글자 */
+  --toolbarBorder: #191919;                 /* 툴바 테두리 */
+  --toolbarControl: #111111;                /* 툴바 버튼 */
+  --toolbarControlForeground: #f5f5f5;      /* 툴바 버튼 글자 */
+  --toolbarControlHover: #141414;           /* 툴바 버튼 hover */
+  --surface: #111111;                       /* 카드/패널 표면 */
+  --surfaceRaised: #111111;                 /* 떠 있는 표면 */
+  --surfaceOverlay: #111111;                /* 팝오버/오버레이 */
+  --text: #f5f5f5;                          /* 본문 글자 */
+  --textMuted: #818181;                     /* 흐린 글자 */
+  --border: #191919;                        /* 테두리 */
+  --input: #1e1e1e;                         /* 입력창 테두리 */
+  /* 브랜드 & 콘텐츠 */
+  --focus: #346bf1;                         /* 포커스 링 */
+  --accent: #346bf1;                        /* 강조색 (필수) */
+  --accentForeground: #ffffff;              /* 강조색 위 글자 */
+  --secondary: #111111;                     /* 보조 표면 */
+  --secondaryForeground: #f5f5f5;           /* 보조 표면 글자 */
+  --muted: #111111;                         /* 약한 표면 */
+  --mutedForeground: #818181;               /* 약한 글자 */
+  --placeholder: #818181;                   /* placeholder */
+  --secondaryLabel: #818181;                /* 보조 라벨 */
+  --iconMuted: #818181;                     /* 흐린 아이콘 */
+  --accentSurface: #141414;                 /* 하이라이트 표면 */
+  --accentSurfaceForeground: #f5f5f5;       /* 하이라이트 글자 */
+  --messageSurface: #141414;                /* 사용자 메시지 말풍선 */
+  --messageForeground: #f5f5f5;             /* 사용자 메시지 글자 */
+  --messageAction: #346bf1;                 /* 주 버튼 (전송 등) */
+  --messageActionForeground: #ffffff;       /* 주 버튼 글자 */
+  --messageActionHover: #3061d9;            /* 주 버튼 hover */
+  --codeBackground: #111111;                /* 코드 배경 */
+  --codeForeground: #f5f5f5;                /* 코드 글자 */
+  /* 상태 */
+  --error: #fb414a;                         /* 오류 */
+  --errorForeground: #ff6467;               /* 오류 글자 */
+  --errorSurface: #301214;                  /* 오류 표면 */
+  --warning: #fe9a00;                       /* 경고 */
+  --warningForeground: #ffb900;             /* 경고 글자 */
+  --warningSurface: #312108;                /* 경고 표면 */
+  --update: #346bf1;                        /* 업데이트 */
+  --updateForeground: #51a2ff;              /* 업데이트 글자 */
+  --updateSurface: #121b34;                 /* 업데이트 표면 */
+  /* 검색 */
+  --searchMatchBackground: #8c6c1f;         /* 검색 결과 배경 */
+  --searchMatchForeground: #f5f5f5;         /* 검색 결과 글자 */
+  --searchMatchActiveBackground: #eea52b;   /* 현재 결과 배경 */
+  --searchMatchActiveForeground: #21180a;   /* 현재 결과 글자 */
+  /* 사이드바 */
+  --sidebar: #000000;                       /* 사이드바 배경 */
+  --sidebarForeground: #f1f3f7;             /* 사이드바 글자 */
+  --sidebarMutedForeground: #a3a3a3;        /* 사이드바 흐린 글자 */
+  --sidebarControlSurface: #0a0a0a;         /* 사이드바 컨트롤 */
+  --sidebarRowHover: #131313;               /* 행 hover */
+  --sidebarRowActive: #1a1b1b;              /* 행 active */
+  --sidebarRowSelected: #111111;            /* 행 선택됨 */
+  --sidebarBorder: #141414;                 /* 사이드바 테두리 */
+  /* 터미널 */
+  --terminalBackground: #0a0a0a;            /* 터미널 배경 */
+  --terminalForeground: #f5f5f5;            /* 터미널 글자 */
+  --terminalCursor: #b4cbff;                /* 커서 */
+  --terminalSelection: #343a47;             /* 선택 영역 */
+  --terminalScrollbar: #222222;             /* 스크롤바 */
+  --terminalScrollbarHover: #363636;        /* 스크롤바 hover */
+}
+
+/* ── 라이트 모드 색 ── */
+.t3-colors-light {
+  /* 기본 (Foundation) */
+  --canvas: #fcfcfc;                        /* 앱 배경 (필수 · accent와 함께 전체 팔레트 파생) */
+  --chrome: #fcfcfc;                        /* 창 테두리/타이틀바 배경 */
+  --toolbar: #fcfcfc;                       /* 툴바 배경 */
+  --toolbarForeground: #27272a;             /* 툴바 글자 */
+  --toolbarBorder: #e4e4e7;                 /* 툴바 테두리 */
+  --toolbarControl: #ffffff;                /* 툴바 버튼 */
+  --toolbarControlForeground: #27272a;      /* 툴바 버튼 글자 */
+  --toolbarControlHover: #f4f4f5;           /* 툴바 버튼 hover */
+  --surface: #ffffff;                       /* 카드/패널 표면 */
+  --surfaceRaised: #fcfcfc;                 /* 떠 있는 표면 */
+  --surfaceOverlay: #ffffff;                /* 팝오버/오버레이 */
+  --text: #27272a;                          /* 본문 글자 */
+  --textMuted: #71717b;                     /* 흐린 글자 */
+  --border: #e4e4e7;                        /* 테두리 */
+  --input: #d4d4d8;                         /* 입력창 테두리 */
+  /* 브랜드 & 콘텐츠 */
+  --focus: #1b4ed8;                         /* 포커스 링 */
+  --accent: #1b4ed8;                        /* 강조색 (필수) */
+  --accentForeground: #ffffff;              /* 강조색 위 글자 */
+  --secondary: #fafafa;                     /* 보조 표면 */
+  --secondaryForeground: #27272a;           /* 보조 표면 글자 */
+  --muted: #fafafa;                         /* 약한 표면 */
+  --mutedForeground: #71717b;               /* 약한 글자 */
+  --placeholder: #71717b;                   /* placeholder */
+  --secondaryLabel: #71717b;                /* 보조 라벨 */
+  --iconMuted: #71717b;                     /* 흐린 아이콘 */
+  --accentSurface: #f4f4f5;                 /* 하이라이트 표면 */
+  --accentSurfaceForeground: #18181b;       /* 하이라이트 글자 */
+  --messageSurface: #f4f4f5;                /* 사용자 메시지 말풍선 */
+  --messageForeground: #27272a;             /* 사용자 메시지 글자 */
+  --messageAction: #1b4ed8;                 /* 주 버튼 (전송 등) */
+  --messageActionForeground: #ffffff;       /* 주 버튼 글자 */
+  --messageActionHover: #3160db;            /* 주 버튼 hover */
+  --codeBackground: #ffffff;                /* 코드 배경 */
+  --codeForeground: #27272a;                /* 코드 글자 */
+  /* 상태 */
+  --error: #fb2c36;                         /* 오류 */
+  --errorForeground: #c10007;               /* 오류 글자 */
+  --errorSurface: #fcebec;                  /* 오류 표면 */
+  --warning: #fe9a00;                       /* 경고 */
+  --warningForeground: #bb4d00;             /* 경고 글자 */
+  --warningSurface: #fcf4e8;                /* 경고 표면 */
+  --update: #1b4ed8;                        /* 업데이트 */
+  --updateForeground: #1b4ed8;              /* 업데이트 글자 */
+  --updateSurface: #e0e6f7;                 /* 업데이트 표면 */
+  /* 검색 */
+  --searchMatchBackground: #ffde8b;         /* 검색 결과 배경 */
+  --searchMatchForeground: #21180a;         /* 검색 결과 글자 */
+  --searchMatchActiveBackground: #eea52b;   /* 현재 결과 배경 */
+  --searchMatchActiveForeground: #21180a;   /* 현재 결과 글자 */
+  /* 사이드바 */
+  --sidebar: #fafafa;                       /* 사이드바 배경 */
+  --sidebarForeground: #27272a;             /* 사이드바 글자 */
+  --sidebarMutedForeground: #71717b;        /* 사이드바 흐린 글자 */
+  --sidebarControlSurface: #f4f4f5;         /* 사이드바 컨트롤 */
+  --sidebarRowHover: #fcfcfc;               /* 행 hover */
+  --sidebarRowActive: #ffffff;              /* 행 active */
+  --sidebarRowSelected: #ffffff;            /* 행 선택됨 */
+  --sidebarBorder: #e4e4e7;                 /* 사이드바 테두리 */
+  /* 터미널 */
+  --terminalBackground: #fcfcfc;            /* 터미널 배경 */
+  --terminalForeground: #27272a;            /* 터미널 글자 */
+  --terminalCursor: #26384e;                /* 커서 */
+  --terminalSelection: #d0d6dd;             /* 선택 영역 */
+  --terminalScrollbar: #d6d6d6;             /* 스크롤바 */
+  --terminalScrollbarHover: #bdbdbd;        /* 스크롤바 hover */
+}
+
+/* @designer-start — GUI 디자이너가 관리하는 영역 (직접 고쳐도 되지만 단순 규칙만 유지돼요) */
+[data-user-message-bubble] {
+  border-radius: 14px !important;
+}
+.chat-markdown-codeblock {
+  border-radius: 10px !important;
+}
+/* @designer-end */
+
+/* ── 직접 작성 CSS ──  앱 스타일 뒤에 적용돼요. 안 먹히면 !important.
+   한쪽 모드만: .dark ...  /  :root:not(.dark) ...
+   에셋: 이 파일 옆 assets/ 폴더에 넣고 url("./assets/파일명") — 자동으로 내장돼요.
+   Ctrl+Space 로 안정 셀렉터 / 앱 변수 자동완성. */
+
+svg.lucide {
+  stroke-width: 1.75;
+}
