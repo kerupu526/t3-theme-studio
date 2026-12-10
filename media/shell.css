@@ -219,16 +219,3 @@ button { cursor: default; }
   .search { width: 100%; order: 3; }
   .body { padding: 4px 16px 32px; }
 }
-
-/* window resize handles (desktop app only, hidden while maximized) */
-.rz { position: fixed; z-index: 1000; -webkit-app-region: no-drag; }
-.win-maxed .rz { display: none; }
-.rz-North { top: 0; left: 12px; right: 12px; height: 4px; cursor: ns-resize; }
-.rz-South { bottom: 0; left: 12px; right: 12px; height: 4px; cursor: ns-resize; }
-.rz-West { left: 0; top: 12px; bottom: 12px; width: 4px; cursor: ew-resize; }
-.rz-East { right: 0; top: 12px; bottom: 12px; width: 4px; cursor: ew-resize; }
-.rz-NorthWest, .rz-NorthEast, .rz-SouthWest, .rz-SouthEast { width: 12px; height: 12px; }
-.rz-NorthWest { top: 0; left: 0; cursor: nwse-resize; }
-.rz-SouthEast { bottom: 0; right: 0; cursor: nwse-resize; }
-.rz-NorthEast { top: 0; right: 0; width: 4px; height: 4px; cursor: nesw-resize; }
-.rz-SouthWest { bottom: 0; left: 0; cursor: nesw-resize; }
