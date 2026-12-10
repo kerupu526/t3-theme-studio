@@ -83,6 +83,8 @@
     place: Object.fromEntries(DOCK_TABS.map(([t]) => [t, PLACES.includes((saved.place || {})[t]) ? saved.place[t] : HOME[t]])), home: {},
     dockTab: { left: (saved.dockTab || {}).left || saved.leftTab || "layers", right: (saved.dockTab || {}).right || saved.rightTab || "design",
       bottom: (saved.dockTab || {}).bottom || saved.drawerTab || "code", window: PANEL },
+    // the tabs' order (a dock shows its tabs in this order; dragging a tab along a tab row changes it)
+    order: [...new Set([...(saved.order || []).filter((t) => TAB_NAME[t]), ...DOCK_TABS.map(([t]) => t)])],
     dockW: { left: (saved.dockW || {}).left || 240, right: (saved.dockW || {}).right || 280 },
     drawerOpen: saved.drawerOpen === true || !!PANEL, drawerH: saved.drawerH || 0, text: "",
     collapsed: new Set(saved.collapsed || []), roleOpen: new Set(saved.roleOpen || ["기본 (Foundation)"]),
@@ -98,7 +100,7 @@
     bridge.setState({
       sel: S.sel, selMode: S.selMode, preview: S.preview, dockTab: { left: S.dockTab.left, right: S.dockTab.right, bottom: S.dockTab.bottom },
       place: Object.fromEntries(DOCK_TABS.map(([t]) => [t, S.place[t] === "window" ? S.home[t] || HOME[t] : S.place[t]])), dockW: S.dockW,
-      drawerOpen: S.drawerOpen, drawerH: S.drawerH, collapsed: [...S.collapsed], roleOpen: [...S.roleOpen], advOpen: S.advOpen, showAbsent: S.showAbsent,
+      order: S.order, drawerOpen: S.drawerOpen, drawerH: S.drawerH, collapsed: [...S.collapsed], roleOpen: [...S.roleOpen], advOpen: S.advOpen, showAbsent: S.showAbsent,
     });
   };
   const mode = () => S.preview || S.model.meta.appearance;
@@ -1131,11 +1133,56 @@
     return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, label ? h("span", { class: "lab", "aria-hidden": "true" }, o.icon ? ic(o.icon, 14) : label) : null, input);
   }
   function selectField(aria, value, options, onChange, o = {}) {
-    const s = h("select", { "aria-label": aria }, ...options.map(([v, l]) => h("option", { value: v }, l)));
-    s.value = value;
-    if (s.value !== value && value) { s.append(h("option", { value }, value)); s.value = value; }
-    s.addEventListener("change", () => onChange(s.value, true));
-    return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, o.icon ? h("span", { class: "lab", "aria-hidden": "true" }, ic(o.icon, 14)) : null, s);
+    return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, o.icon ? h("span", { class: "lab", "aria-hidden": "true" }, ic(o.icon, 14)) : null, dropdown(aria, value, options, onChange, o));
+  }
+  /**
+   * A drop-down list drawn like the app's menus (a native <select> opens the system's own light list).
+   * options: [value, label, { sub, sep }]. o.items() rebuilds the list right before it opens. o.action: a list of
+   * actions that keeps no value; the button always shows o.placeholder.
+   */
+  function dropdown(aria, value, options, onChange, o = {}) {
+    const labelOf = (v) => { const k = options.find((p) => p[0] === v); return o.action ? o.placeholder : k ? k[1] : v || o.placeholder || ""; };
+    const val = h("span", { class: "dd-val" + (o.action ? " ph" : "") }, labelOf(value));
+    const b = h("button", { type: "button", class: "dd", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": aria, "data-fk": o.fk || "dd-" + aria, onclick: () => openList() },
+      val, ic("chevron-down", 14));
+    b.addEventListener("keydown", (e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); openList(); } });
+    function openList() {
+      if (menuEl) { const mine = menuEl._anchor === b; closeMenu(mine); if (mine) return; }
+      const opts = o.items ? o.items() : options;
+      const list = opts.map(([v, l, x = {}]) => x.sep ? h("hr")
+        : h("button", { type: "button", role: "option", tabindex: "-1", class: x.sub ? "sub" : null, "aria-selected": String(!o.action && v === value),
+            onclick: () => {
+              closeMenu(true);
+              if (!o.action && v === value) return;
+              // the panel may not redraw after the change, so the button shows the new value itself
+              if (!o.action) { value = v; val.textContent = labelOf(v); }
+              onChange(v, true);
+            } },
+          o.action ? null : h("span", { class: "tick" }, v === value ? ic("check", 14) : null), h("span", { class: "l" }, l)));
+      menuEl = h("div", { class: "menu dd-list", role: "listbox", "aria-label": aria }, ...list);
+      menuEl._anchor = b;
+      document.body.append(menuEl);
+      const r = b.closest(".fld")?.getBoundingClientRect() || b.getBoundingClientRect();
+      menuEl.style.minWidth = Math.max(r.width, 160) + "px";
+      const below = innerHeight - r.bottom - 12, above = r.top - 12, down = below >= Math.min(menuEl.scrollHeight, 240) || below >= above;
+      menuEl.style.maxHeight = Math.max(120, down ? below : above) + "px";
+      const mw = menuEl.offsetWidth, mh = menuEl.offsetHeight;
+      menuEl.style.left = clamp(r.left, 8, innerWidth - mw - 8) + "px";
+      menuEl.style.top = (down ? r.bottom + 4 : r.top - mh - 4) + "px";
+      b.setAttribute("aria-expanded", "true");
+      roving(menuEl, "[role=option]", { vertical: true });
+      menuEl.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); closeMenu(true); } });
+      const first = menuEl.querySelector("[role=option][aria-selected=true]") || menuEl.querySelector("[role=option]");
+      if (first) { first.focus(); first.scrollIntoView({ block: "nearest" }); }
+      const mine = menuEl;
+      const out = (e) => { if (menuEl === mine && !mine.contains(e.target) && !b.contains(e.target)) closeMenu(false); };
+      const scrolled = (e) => { if (menuEl === mine && !mine.contains(e.target)) closeMenu(false); };
+      setTimeout(() => {
+        document.addEventListener("pointerdown", function once(e) { out(e); document.removeEventListener("pointerdown", once, true); }, true);
+        document.addEventListener("scroll", function gone(e) { scrolled(e); if (menuEl !== mine) document.removeEventListener("scroll", gone, true); }, true);
+      });
+    }
+    return b;
   }
   /** Swatch + hex + alpha% (alpha label scrubs). */
   function colorField(value, onChange, o = {}) {
@@ -1669,7 +1716,7 @@
   // dragged between them or moved with the dock's menu; a tab dropped outside the window opens in a new window.
   // The windows talk over a BroadcastChannel (selection, preview mode, "show this"); the file itself syncs
   // through the server like any other client, so the undo history is shared.
-  const tabsIn = (where) => DOCK_TABS.map(([t]) => t).filter((t) => (PANEL ? t === PANEL && where === "window" : S.place[t] === where));
+  const tabsIn = (where) => S.order.filter((t) => (PANEL ? t === PANEL && where === "window" : S.place[t] === where));
   function curTab(where) { const ts = tabsIn(where); return ts.includes(S.dockTab[where]) ? S.dockTab[where] : ts[0] || null; }
   const placeOf = (t) => (PANEL ? (t === PANEL ? "window" : null) : S.place[t]);
   function isShown(t) {
@@ -1797,12 +1844,14 @@
     el.draggable = true;
     el.addEventListener("dragstart", (e) => {
       dragging = t;
+      el.classList.add("dragging");
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ tab: t, key: dragKey }));
       e.dataTransfer.setData("text/plain", TAB_NAME[t]);
       if (!PANEL) requestAnimationFrame(() => showDropZones());
     });
     el.addEventListener("dragend", (e) => {
+      el.classList.remove("dragging");
       hideDropZones();
       const was = dragging; dragging = null;
       if (PANEL || !was || e.dataTransfer.dropEffect !== "none") return;
@@ -1814,6 +1863,7 @@
   const isTabDrag = (e) => !!(e.dataTransfer && [...e.dataTransfer.types].includes(DRAG_TYPE));
   function showDropZones() {
     if (PANEL || dropUi) return;
+    document.body.classList.add("tab-drag");
     const app = document.querySelector(".app"), top = $("#top");
     if (!app) return;
     // over everything under the top bar: a strip on each side and one along the bottom
@@ -1844,7 +1894,47 @@
     dropUi.addEventListener("dragleave", (e) => { if (!e.relatedTarget && !dragging) hideDropZones(); });
     document.body.append(dropUi);
   }
-  function hideDropZones() { if (dropUi) { dropUi.remove(); dropUi = null; } }
+  function hideDropZones() { document.body.classList.remove("tab-drag"); if (dropUi) { dropUi.remove(); dropUi = null; } }
+  /** A dock's tab row takes a dragged tab too: it goes before or after the tab under the pointer (in any dock, from any window). */
+  function tabRowDrop(row, where) {
+    if (PANEL || row._drop) return;
+    row._drop = true;
+    const idOf = (x) => x.id.replace(`tab-dock-${where}-`, "");
+    const spot = (e) => {
+      const ts = [...row.querySelectorAll("[role=tab]")];
+      for (const x of ts) { const r = x.getBoundingClientRect(); if (e.clientX < r.left + r.width / 2) return { id: idOf(x), el: x, before: true }; }
+      return ts.length ? { id: idOf(ts[ts.length - 1]), el: ts[ts.length - 1], before: false } : null;
+    };
+    const clear = () => { row.classList.remove("drop-on"); row.querySelectorAll(".ins-before, .ins-after").forEach((x) => x.classList.remove("ins-before", "ins-after")); };
+    row.addEventListener("dragover", (e) => {
+      if (!isTabDrag(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      const s = spot(e);
+      clear();
+      row.classList.add("drop-on");
+      if (s) s.el.classList.add(s.before ? "ins-before" : "ins-after");
+    });
+    row.addEventListener("dragleave", (e) => { if (!row.contains(e.relatedTarget)) clear(); });
+    row.addEventListener("drop", (e) => {
+      if (!isTabDrag(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const s = spot(e);
+      clear();
+      hideDropZones();
+      let d = null;
+      try { d = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)); } catch {}
+      if (!d || d.key !== dragKey || !TAB_NAME[d.tab]) { if (d) toast("다른 테마의 탭은 여기에 넣을 수 없어요", "err"); return; }
+      dragging = null;
+      if (s && s.id !== d.tab) {
+        const o = S.order.filter((t) => t !== d.tab);
+        o.splice(o.indexOf(s.id) + (s.before ? 0 : 1), 0, d.tab);
+        S.order = o;
+      }
+      moveTab(d.tab, where);
+    });
+  }
   if (!PANEL) {
     // a tab dragged in from a panel window
     document.addEventListener("dragenter", (e) => { if (isTabDrag(e)) showDropZones(); });
@@ -1868,6 +1958,7 @@
       x.setAttribute("data-tip", "끌어서 다른 패널이나 창 밖으로 옮길 수 있어요");
       tabDraggable(x, id);
     });
+    tabRowDrop(t, where);
     if (tl.firstChild && !tl.querySelector("[tabindex='0']")) tl.firstChild.setAttribute("tabindex", "0");
     const acts = [];
     if (cur === "code" && open && hostsCode()) acts.push(codeJumpMenu());
@@ -1934,19 +2025,13 @@
     go(8);
   }
   function codeJumpMenu() {
-    const sel = h("select", { "aria-label": "코드에서 바로 가기", "data-fk": "code-jump" });
-    // the list follows the file and the selection: rebuild it right before it opens
-    const fill = () => {
-      const items = codeJumps(), picked = items.find((x) => x[2]);
-      sel.replaceChildren(...[h("option", { value: "" }, "바로 가기…"),
-        picked ? h("option", { value: String(picked[1]) }, "선택한 요소: " + picked[0].replace(/^· /, "")) : null,
-        ...items.map(([l, i]) => h("option", { value: String(i) }, l))].filter(Boolean));
+    // the list follows the file and the selection, so it is rebuilt right before it opens
+    const items = () => {
+      const all = codeJumps(), picked = all.find((x) => x[2]);
+      return [...(picked ? [[String(picked[1]), "선택한 요소: " + picked[0].replace(/^· /, "")], ["", "", { sep: true }]] : []),
+        ...all.map(([l, i]) => [String(i), l.replace(/^· /, ""), { sub: l.startsWith("· ") }])];
     };
-    fill();
-    sel.addEventListener("pointerdown", fill);
-    sel.addEventListener("focus", fill);
-    sel.addEventListener("change", () => { const v = sel.value; sel.value = ""; if (v !== "") codeEditor().reveal(Number(v)); });
-    return h("div", { class: "fld jump" }, sel);
+    return h("div", { class: "fld jump" }, dropdown("코드에서 바로 가기", "", [], (v) => codeEditor().reveal(Number(v)), { action: true, placeholder: "바로 가기…", items, fk: "code-jump" }));
   }
   function renderDockTabs() { for (const w of PANEL ? ["window"] : PLACES) dockHead(w); }
   function renderDocks() {
