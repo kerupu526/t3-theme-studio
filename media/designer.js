@@ -878,6 +878,7 @@
     if (el !== undefined) selPicked = el;
     if (sel === S.sel) return;
     S.sel = sel;
+    for (const k in sidesOpen) delete sidesOpen[k];
     // picking an element brings its properties up when the color roles share their dock
     const dw = S.place.design;
     if (sel && !PANEL && dw !== "window" && S.dockTab[dw] === "roles") { S.dockTab[dw] = "design"; dockHead(dw); }
@@ -1160,6 +1161,64 @@
   // ================================================================ controls
   const num = (v) => { const m = String(v == null ? "" : v).match(/^\s*(-?[\d.]+)/); return m ? m[1] : ""; };
   const px = (v) => { const s = String(v == null ? "" : v).trim(); return s === "" ? "" : /^-?[\d.]+$/.test(s) ? `${s}px` : s; };
+  const LENGTH = /^-?[\d.]+(px)?$/;
+  /** "8 12" → "8px 12px"; anything with other words or units stays as typed. */
+  const pxList = (v) => (/^[-\d.\s]+$/.test(v) ? v.trim().split(/\s+/).map(px).join(" ") : v);
+  /** A 1-4 value shorthand (padding, border-radius) as [top, right, bottom, left] numbers; null unless every part is a plain length. */
+  function sides(v) {
+    const p = String(v || "").trim().split(/\s+/).filter(Boolean);
+    if (!p.length) return ["", "", "", ""];
+    if (p.length > 4 || !p.every((x) => LENGTH.test(x))) return null;
+    const [a, b = a, c = a, d = b] = p.map(num);
+    return [a, b, c, d];
+  }
+  /** Back to the shortest shorthand; an empty side counts as 0 while another side has a value. */
+  function joinSides(s) {
+    if (s.every((x) => x === "")) return "";
+    const [a, b, c, d] = s.map((x) => px(x === "" ? "0" : x));
+    return d !== b ? `${a} ${b} ${c} ${d}` : c !== a ? `${a} ${b} ${c}` : b !== a ? `${a} ${b}` : a;
+  }
+  /** Which side groups the user opened or closed (otherwise they open when the sides differ). */
+  const sidesOpen = {};
+  /**
+   * One value for every side, or each side on its own (Figma's "Independent corners" / "Independent paddings").
+   * o.get() gives [top, right, bottom, left] (corners: top-left, top-right, bottom-right, bottom-left) or null when the
+   * value is something the fields can't show (then null comes back and the caller shows a text field).
+   * o.mains: the summary fields, each covering o.mains[].idx; o.parts: one field per side, in grid order.
+   */
+  function sidesBox(key, o) {
+    const s = o.get();
+    if (!s) return null;
+    const same = (idx) => idx.every((i) => s[i] === s[idx[0]]);
+    const open = sidesOpen[key] ?? !same([0, 1, 2, 3]);
+    // a typed value with another unit (50%, 1em) shows as typed; plain lengths show as numbers next to "px"
+    const show = (x) => (LENGTH.test(x) ? num(x) : x);
+    const field = (spec, value, ph, set) => numField("", value, set, { icon: spec.icon, tip: spec.tip, unit: "px", step: 1, min: o.min, placeholder: ph });
+    const mains = o.mains.map((m) => field(m, same(m.idx) ? show(s[m.idx[0]]) : "", same(m.idx) ? o.placeholder : "혼합", (v, c) => {
+      // a whole shorthand typed into the all-sides field ("6 12") fills the sides in CSS order
+      const t = v.trim(), all = m.idx.length === 4 && /\s/.test(t) && sides(t);
+      if (all) all.forEach((x, i) => { s[i] = x; }); else for (const i of m.idx) s[i] = t;
+      o.put(s, c); sync();
+    }));
+    const parts = open ? o.parts.map((p) => field(p, show(s[p.i]), o.placeholder, (v, c) => { s[p.i] = v.trim(); o.put(s, c); sync(); })) : [];
+    // typing in one field updates the others in place (redrawing the panel would move the focus)
+    function sync() {
+      o.mains.forEach((m, k) => {
+        const input = mains[k].querySelector("input");
+        if (input === document.activeElement) return;
+        input.value = same(m.idx) ? show(s[m.idx[0]]) : "";
+        input.placeholder = same(m.idx) ? o.placeholder : "혼합";
+      });
+      o.parts.forEach((p, k) => { const input = parts[k] && parts[k].querySelector("input"); if (input && input !== document.activeElement) input.value = show(s[p.i]); });
+    }
+    const toggle = iconBtn("border-corners", o.toggleTip, () => { sidesOpen[key] = !open; renderRight(); }, { pressed: open, size: 14, cls: "sides-tog", fk: "sides-" + key });
+    if (o.inline) mains[mains.length - 1].append(toggle);
+    const grid = open ? h("div", { class: "grid2 sides" }, ...parts) : null;
+    return {
+      mains, parts: grid,
+      block: () => [h("div", { class: "sub-h" }, h("span", {}, o.title), toggle), h("div", { class: "grid2" }, ...mains), grid],
+    };
+  }
   const decimals = (step) => (step >= 1 ? 0 : String(step).split(".")[1].length);
 
   /** Drag the label left/right to change the number (Shift ×10, Alt ×0.1). Arrow keys in the input do the same. */
@@ -1709,19 +1768,45 @@
     const hidden = getProp("display") === "none";
     const op = getProp("opacity");
     b.append(section("레이어", { acts: iconBtn(hidden ? "eye-off" : "eye", hidden ? "다시 보이기" : "숨기기", () => { setProp("display", hidden ? "" : "none", true); renderRight(); }, { pressed: hidden }) },
-      h("div", { class: "grid2" },
-        numField("", op === "" ? "" : Math.round(parseFloat(op) * 100), (v, c) => setProp("opacity", v === "" ? "" : String(clamp(parseFloat(v) || 0, 0, 100) / 100), c), { icon: "droplet", tip: "불투명도", unit: "%", step: 1, min: 0, max: 100, base: 100, placeholder: "100" }),
-        numField("", num(getProp("border-radius")), (v, c) => setProp("border-radius", px(v), c), { icon: "border-corners", tip: "모서리 둥글기", unit: "px", step: 1, min: 0, placeholder: "0" }))));
+      ...layerFields(numField("", op === "" ? "" : Math.round(parseFloat(op) * 100), (v, c) => setProp("opacity", v === "" ? "" : String(clamp(parseFloat(v) || 0, 0, 100) / 100), c), { icon: "droplet", tip: "불투명도", unit: "%", step: 1, min: 0, max: 100, base: 100, placeholder: "100" }))));
+
+    /** Opacity next to the corner radius; the radius opens into four corners like Figma's "Independent corners". */
+    function layerFields(opacity) {
+      const rad = getProp("border-radius");
+      const g = sidesBox("radius", {
+        get: () => sides(rad), put: (s, c) => setProp("border-radius", joinSides(s), c), min: 0, placeholder: "0",
+        toggleTip: "모서리 따로 정하기", inline: true,
+        mains: [{ icon: "border-radius", tip: "모서리 둥글기", idx: [0, 1, 2, 3] }],
+        // CSS order is top-left, top-right, bottom-right, bottom-left; the grid shows them where they sit
+        parts: [{ icon: "radius-top-left", tip: "왼쪽 위 모서리", i: 0 }, { icon: "radius-top-right", tip: "오른쪽 위 모서리", i: 1 },
+          { icon: "radius-bottom-left", tip: "왼쪽 아래 모서리", i: 3 }, { icon: "radius-bottom-right", tip: "오른쪽 아래 모서리", i: 2 }],
+      });
+      if (!g) return [h("div", { class: "grid2" }, opacity, textField("", rad, (v, c) => setProp("border-radius", pxList(v), c), { icon: "border-radius", code: true, aria: "모서리 둥글기 (border-radius 값)" }))];
+      return [h("div", { class: "grid2" }, opacity, ...g.mains), g.parts];
+    }
 
     // size & spacing
     const pad = getProp("padding");
-    const single = /^\s*-?[\d.]+px\s*$/.test(pad) || pad === "";
+    const SIDES = ["top", "right", "bottom", "left"];
+    const SIDE_PARTS = (what) => [{ icon: "border-top", tip: `위 ${what}`, i: 0 }, { icon: "border-right", tip: `오른쪽 ${what}`, i: 1 },
+      { icon: "border-bottom", tip: `아래 ${what}`, i: 2 }, { icon: "border-left", tip: `왼쪽 ${what}`, i: 3 }];
+    const SIDE_MAINS = (what) => [{ icon: "arrow-autofit-width", tip: `가로 ${what} (왼쪽·오른쪽)`, idx: [1, 3] }, { icon: "arrow-autofit-height", tip: `세로 ${what} (위·아래)`, idx: [0, 2] }];
+    const padBox = sidesBox("padding", {
+      get: () => sides(pad), put: (s, c) => setProp("padding", joinSides(s), c), min: 0, placeholder: "기본",
+      title: "안쪽 여백", toggleTip: "안쪽 여백을 변마다 따로 정하기", mains: SIDE_MAINS("안쪽 여백"), parts: SIDE_PARTS("안쪽 여백"),
+    });
+    // margins are longhands: the alignment buttons below write margin-left/right/top/bottom too (auto or 0px)
+    const marBox = sidesBox("margin", {
+      get: () => { const s = SIDES.map((d) => getProp("margin-" + d)); return s.every((x) => x === "" || x === "auto" || LENGTH.test(x)) ? s : null; },
+      put: (s, c) => SIDES.forEach((d, i) => setProp("margin-" + d, px(s[i]), c && i === 3)), placeholder: "0",
+      title: "바깥 여백", toggleTip: "바깥 여백을 변마다 따로 정하기", mains: SIDE_MAINS("바깥 여백"), parts: SIDE_PARTS("바깥 여백"),
+    });
     b.append(section("크기와 여백", {},
       h("div", { class: "grid2" },
         numField("W", num(getProp("width")), (v, c) => setProp("width", px(v), c), { tip: "너비", step: 1, min: 0, placeholder: "자동" }),
-        numField("H", num(getProp("height")), (v, c) => setProp("height", px(v), c), { tip: "높이", step: 1, min: 0, placeholder: "자동" }),
-        single ? numField("", num(pad), (v, c) => setProp("padding", px(v), c), { icon: "box-padding", tip: "안쪽 여백", unit: "px", step: 1, min: 0, placeholder: "기본", cls: "span2" })
-          : textField("", pad, (v, c) => setProp("padding", /^[\d.\s]+$/.test(v) ? v.trim().split(/\s+/).map(px).join(" ") : v, c), { cls: "span2", icon: "box-padding", aria: "안쪽 여백 (예: 8 12)" })),
+        numField("H", num(getProp("height")), (v, c) => setProp("height", px(v), c), { tip: "높이", step: 1, min: 0, placeholder: "자동" })),
+      ...(padBox ? padBox.block() : [h("div", { class: "row" }, textField("", pad, (v, c) => setProp("padding", pxList(v), c), { icon: "box-padding", code: true, aria: "안쪽 여백 (padding 값)" }))]),
+      ...(marBox ? marBox.block() : []),
       alignRow()));
 
     /**
@@ -1817,8 +1902,8 @@
 
     // advanced
     const KNOWN = new Set(["background", "border", "border-radius", "padding", "width", "height", "color", "font-family", "font-size", "font-weight", "letter-spacing", "line-height", "box-shadow", "backdrop-filter", "opacity", "display", "margin-left", "margin-right", "margin-top", "margin-bottom"]);
-    // margins show here unless they are the auto/0px values the alignment buttons set
-    const other = ((cur && cur.props) || []).filter(([p, v]) => !KNOWN.has(p) || (/^margin-/.test(p) && !/^(auto|0px)$/.test(v)));
+    // margins show here only when a value is something the 바깥 여백 fields can't show (calc(), %, var() ...)
+    const other = ((cur && cur.props) || []).filter(([p]) => !KNOWN.has(p) || (/^margin-/.test(p) && !marBox));
     const adv = h("section", { class: "sec", "aria-label": "기타 CSS 속성" },
       h("div", { class: "sec-h" }, h("h3", {}, h("button", { type: "button", "aria-expanded": String(S.advOpen), "aria-controls": "adv-body", "data-fk": "adv-toggle", onclick: () => { S.advOpen = !S.advOpen; persist(); renderRight(); } },
         ic(S.advOpen ? "chevron-down" : "chevron-right", 12), "기타 CSS 속성", other.length ? h("span", { class: "muted" }, ` ${other.length}`) : null))));

@@ -96,7 +96,7 @@ Click any part of the canvas you want to style, such as a user message bubble.
 1. A blue outline, label, and size badge (`156 × 47`) appear on the canvas.
 2. Element path at the top right showing parent elements. Click a parent in the path, double-click the canvas, or press `Shift+Enter` to select one level up.
 3. **이 요소의 색** (Colors for this element): Edit the color roles used here. Other parts that share the same role update too.
-4. Style controls for this element only: **레이어** (Layer: opacity, corner radius), **크기와 여백** (Size and padding), **채우기** (Fill), **테두리** (Border), **텍스트** (Text), and **효과** (Effects).
+4. Style controls for this element only: **레이어** (Layer: opacity, corner radius), **크기와 여백** (Size and padding), **채우기** (Fill), **테두리** (Border), **텍스트** (Text), and **효과** (Effects). The square button inside the corner field, and the one next to **안쪽 여백** (Padding) or **바깥 여백** (Margin), splits the value so you can set each corner or side on its own, like Figma's Independent corners.
 
 Use the **모든 모드** (All modes), **다크만** (Dark only), and **라이트만** (Light only) buttons under the path to choose which mode this element's style applies to. To change it only in dark mode, choose **다크만** (Dark only) first, then edit. Those edits go into dark mode only; light mode stays as it was. This choice stays on when you select another element, so switch back to **모든 모드** (All modes) when you are done.
 
