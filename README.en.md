@@ -2,8 +2,10 @@
 
 [한국어](README.md) · **English**
 
-A Figma-style GUI editor for T3 Code themes. Every edit shows up in the T3 Code app right away.
-It works as an extension for **Windsurf, VS Code, and Antigravity**, and also runs standalone with no editor.
+A Figma-style desktop app for T3 Code themes. Every edit shows up in the T3 Code app right away.
+It also has a built-in code editor (Monaco, the editor inside VS Code), so code edits go live too.
+
+> From 0.8.0 on, only the desktop app ships. The VS Code extension (`.vsix`) ended at 0.7.1; its features (code editing, completion, diagnostics) moved into the app's **Code** tab.
 
 ## How it works
 
@@ -12,13 +14,13 @@ my-theme.t3theme.css  (+ assets/)  ──on every edit──▶  ~/.t3/userdata/
    GUI designer / code editor         assets inlined as data: URIs   (T3 Code watches this folder → the app repaints)
 ```
 
-- The `.t3theme.css` file is the single source of truth. The GUI and the code editor edit the same file.
+- The `.t3theme.css` file is the single source of truth. The designer and the Code tab edit the same file. Edits from another editor or an AI assistant show up in the app right away.
 - **Asset auto-conversion**: put images or fonts in `assets/` next to the theme file and reference them with `url("./assets/file")`. When the theme is applied they're inlined as `data:` URIs. Only assets you actually use are inlined.
 - Run **Apply to T3 Code** once and that theme becomes the current one. After that, edits apply live.
 
 ## Designer (GUI)
 
-Opening a `.t3theme.css` file opens the designer by default. You can also use the editor title-bar button, or **T3 Theme: 디자이너로 열기** (Open in designer). The layout follows Figma.
+Opening a theme in the app opens the designer. The layout follows Figma.
 
 | Area | What it does |
 | --- | --- |
@@ -28,8 +30,16 @@ Opening a `.t3theme.css` file opens the designer by default. You can also use th
 | Left: Assets | Add images and fonts. CSS budget bar (assets, styles, remaining), per-asset inlined size list, and the theme background image (up to 16 MB). |
 | Right: Design | With nothing selected: **base colors**, **presets**, theme name, id, base mode, the **chat background** (solid, gradient, or image), and a short how-to. With an element selected: layer (opacity, corner radius, hide), size and padding, fill, border, text, effects (shadow, background blur), related color roles, and other CSS properties. |
 | Right: Color roles | Search and edit the 61 color roles for the mode you're previewing |
-| Top bar | Undo/redo, sync status, **Apply to T3 Code** (green while T3 Code is using this theme), open as code |
-| Bottom drawer | Hand-written CSS (`@keyframes`, `@media`, complex selectors…), the generated CSS, and Problems |
+| Top bar | Undo/redo, sync status, **Code** (show or hide the Code tab), **Apply to T3 Code** (green while T3 Code is using this theme) |
+| Bottom drawer | **Code** (the whole file), hand-written CSS (`@keyframes`, `@media`, complex selectors…), the generated CSS, and Problems. Drag its top edge to resize; double-click it to reset. |
+
+### Code tab
+The drawer's **Code** tab edits the whole `.t3theme.css` file in Monaco, the editor inside VS Code. It loads the first time you open it, so the canvas stays fast.
+- Edits are saved and applied to T3 Code 0.2 s after you stop typing; Ctrl+S saves at once.
+- Designer edits and undo show up in the code right away, and the other way round.
+- Errors and warnings are underlined. **코드에서 보기** (show in code) in the Problems list jumps there.
+- Completion: the 61 color roles with their defaults inside a color block (`.t3-colors-dark { }`), the app's CSS variables after `var(`, and T3's stable selectors and color blocks outside rules.
+- Hovering a color role or app variable shows what it is and its defaults.
 
 ### Quick start
 1. With nothing selected, the right panel shows **Base colors** (background, accent, text) and **Presets** (T3 default, Dracula, Nord, Tokyo Night, Catppuccin, Gruvbox, One Dark, Rosé Pine, and more). Change those three colors or click a preset, and the other color roles (sidebar, cards, borders, bubbles…) follow. Roles you edited by hand in the Color roles tab stay as they are.
@@ -38,7 +48,7 @@ Opening a `.t3theme.css` file opens the designer by default. You can also use th
 
 ### Preview
 The canvas renders T3 Code's own markup with T3 Code's own stylesheet, applied the same way the app applies a theme (`data-theme-id` on `<html>`, colors as `--app-theme-*` variables, your CSS on top).
-- The stylesheet and its fonts are read from your installed T3 Code (`resources/server.asar`) and cached in `%LOCALAPPDATA%\t3-theme-studio\t3-css`. Nothing from T3 Code's CSS ships with this extension, and the cache refreshes when T3 Code updates. Set `T3_THEME_STUDIO_SERVER_ASAR` to point at a non-standard install.
+- The stylesheet and its fonts are read from your installed T3 Code (`resources/server.asar`) and cached in `%LOCALAPPDATA%\t3-theme-studio\t3-css`. Nothing from T3 Code's CSS ships with this app, and the cache refreshes when T3 Code updates. Set `T3_THEME_STUDIO_SERVER_ASAR` to point at a non-standard install.
 - The markup (`media/t3-preview.json`) is a snapshot of a real T3 Code thread with sample text only, taken from a throwaway instance. Rebuild it from a capture with `node tools/build-preview.js`, which strips the machine name, remote images, and editable fields. T3 Code is MIT-licensed, (c) T3 Tools
 - Clicking text inside a user message selects the bubble. Note that the real app styles user text with `.chat-markdown` too, so a `.chat-markdown` rule affects both sides.
 - Without T3 Code installed, the canvas falls back to the built-in mock screen.
@@ -70,15 +80,7 @@ File structure: header (`@id`, `@name`, `@appearance`) → color blocks → `@de
 
 ## Usage
 
-### In an editor
-1. Command palette → **T3 Theme: 새 테마 만들기** (New theme) → the designer opens.
-2. Click elements, style them, drop in assets.
-3. Press **Apply to T3 Code** once. Every edit after that is live, even without saving.
-
-Other commands: 기존 테마 가져오기 (import an existing theme from JSON), 배경 이미지 설정 (set background image), 코드로 열기 (open as code), 미리보기 (preview, code-mode only), 내장 테마로 되돌리기 (revert to a built-in theme), 테마 폴더 열기 (open the themes folder).
-Settings: `t3ThemeStudio.openIn` (designer | text), `liveSync`, `themesDir`, `cliPath`.
-
-### Standalone (no editor)
+### Running the app
 ```
 npm install          # once: installs Electron (dev dependency)
 node studio.js my-theme.t3theme.css
@@ -87,7 +89,7 @@ The designer opens as a **desktop app** (Electron) with its own window and taskb
 
 The app starts on a **home screen** (a small file manager), and every theme you open gets its own **tab** in the title bar, like Figma.
 - **Recent files**: themes you opened in the app, newest first.
-- **My themes folder**: `.t3theme.css` files in your work folder (`~/T3Themes` by default). New themes are saved here.
+- **My themes folder**: `.t3theme.css` files in your work folder (`~/T3Themes` by default). New themes are saved here, along with an AI-assistant guide (`T3-THEME-GUIDE.md`) the first time.
 - **T3 Code themes**: what T3 Code has installed. Click one to edit it. If no edit file exists yet, one is made in your work folder from the installed JSON.
 - Cards show a small preview drawn from the theme's own colors. Switch to list view with the buttons beside the search box. Right-click a card (or use its ⋯ button) to open, duplicate, apply, show in folder, move to the trash, or remove it from recents.
 - The bottom of the sidebar shows which theme T3 Code is using right now.
@@ -133,7 +135,7 @@ Releases go to the home server and to GitHub Releases. One command does it all (
 ```
 npm run release
 ```
-1. Runs the tests, builds the installer, the portable exe and the `.vsix`.
+1. Runs the tests and builds the installer and the portable exe.
 2. Copies them over SSH to `homesrv:~/t3-theme-studio/releases/` (`latest.yml` last).
 3. Keeps the newest 3 versions on the server and deletes older ones (the disk is small).
 4. Attaches the same files to the GitHub Release `v<version>` with `gh`, creating it if needed; an existing release just gets its files overwritten.

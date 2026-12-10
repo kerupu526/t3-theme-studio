@@ -2,7 +2,7 @@
 // Builds a release, uploads it to the home server's release folder (served by Docker/Caddy over Tailscale),
 // then attaches the same files to the GitHub Release v<version> with gh (no Actions).
 //
-//   npm run release                      test, build exe + vsix, upload to the home server, then GitHub
+//   npm run release                      test, build the exes, upload to the home server, then GitHub
 //   npm run release -- --no-build        upload what is already in dist/ for the current version
 //   npm run release -- --no-home         skip the home server (GitHub only)
 //   npm run release -- --no-github       skip GitHub (home server only)
@@ -27,7 +27,6 @@ const npm = (...args) => run("npm", args, process.platform === "win32");
 if (!process.argv.includes("--no-build")) {
   npm("test");
   npm("run", "dist");
-  npm("run", "vsix");
 }
 
 const dist = "dist";
@@ -35,7 +34,6 @@ const want = [
   [dist, `T3-Theme-Studio-Setup-${version}.exe`],
   [dist, `T3-Theme-Studio-Setup-${version}.exe.blockmap`],
   [dist, `T3-Theme-Studio-${version}-portable.exe`],
-  [".", `t3-theme-studio-${version}.vsix`],
 ];
 const missing = want.filter(([d, f]) => !fs.existsSync(path.join(root, d, f))).map(([, f]) => f);
 if (!fs.existsSync(path.join(root, dist, "latest.yml"))) missing.push("latest.yml");
