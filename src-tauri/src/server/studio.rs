@@ -170,7 +170,9 @@ impl Studio {
         }
     }
 
-    fn set_text(&self, st: &mut State, next: String, history: bool) -> Result<(), String> {
+    /// `from`: the page that asked (its own id), so the other pages of this file (the designer, its panel windows)
+    /// pick the change up from the broadcast and the one that made it doesn't apply it twice
+    fn set_text(&self, st: &mut State, next: String, history: bool, from: &Value) -> Result<(), String> {
         if next == st.text {
             self.republish(st);
             return Ok(());
@@ -187,7 +189,10 @@ impl Studio {
         st.self_write = Some(next);
         std::fs::write(&self.file, st.text.as_bytes()).map_err(|e| e.to_string())?;
         self.republish(st);
-        self.broadcast(&json!({ "type": "text", "text": st.text }));
+        self.broadcast(&json!({
+            "type": "text", "text": st.text, "from": from,
+            "model": serde_json::to_value(&st.last.analysis.model).unwrap_or(Value::Null), "built": built_msg(&st.last),
+        }));
         Ok(())
     }
 
@@ -277,14 +282,14 @@ impl Studio {
             "POST /api/update" => {
                 let model = host::clean_model(b.get("model").unwrap_or(&Value::Null));
                 let mut st = s.state.lock().unwrap();
-                s.set_text(&mut st, theme::serialize(&model), true)?;
+                s.set_text(&mut st, theme::serialize(&model), true, b.get("client").unwrap_or(&Value::Null))?;
                 Ok(built_msg(&st.last))
             }
             // the code panel: the whole file as typed
             "POST /api/text" => {
                 let Some(Value::String(text)) = b.get("text") else { return Err("text가 없어요".into()) };
                 let mut st = s.state.lock().unwrap();
-                s.set_text(&mut st, text.clone(), true)?;
+                s.set_text(&mut st, text.clone(), true, b.get("client").unwrap_or(&Value::Null))?;
                 Ok(s.state_msg(&st, "model"))
             }
             "POST /api/asset" => {
@@ -304,11 +309,14 @@ impl Studio {
                 let id = s.state.lock().unwrap().last.id.clone();
                 host::set_background(&s.themes_dir, &id, &js_str(b.get("name")), &b64(b.get("data")))?;
                 s.broadcast(&json!({ "type": "toast", "text": "테마 배경 이미지를 저장했어요" }));
+                // the other pages of this file (a panel window set it, the designer's canvas shows it)
+                s.broadcast(&json!({ "type": "bg", "bgUrl": s.bg_url(&id) }));
                 Ok(json!({ "type": "bg", "bgUrl": s.bg_url(&id) }))
             }
             "POST /api/bg-delete" => {
                 let id = s.state.lock().unwrap().last.id.clone();
                 host::remove_background(&s.themes_dir, &id);
+                s.broadcast(&json!({ "type": "bg", "bgUrl": null }));
                 Ok(json!({ "type": "bg", "bgUrl": null }))
             }
             "POST /api/apply" => {
@@ -335,7 +343,7 @@ impl Studio {
                 let Some(prev) = st.undo.pop() else { return Ok(json!({ "type": "toast", "text": "더 되돌릴 게 없어요" })) };
                 let cur = st.text.clone();
                 st.redo.push(cur);
-                s.set_text(&mut st, prev, false)?;
+                s.set_text(&mut st, prev, false, b.get("client").unwrap_or(&Value::Null))?;
                 Ok(s.state_msg(&st, "model"))
             }
             "POST /api/redo" => {
@@ -343,7 +351,7 @@ impl Studio {
                 let Some(next) = st.redo.pop() else { return Ok(json!({ "type": "toast", "text": "다시 실행할 게 없어요" })) };
                 let cur = st.text.clone();
                 st.undo.push(cur);
-                s.set_text(&mut st, next, false)?;
+                s.set_text(&mut st, next, false, b.get("client").unwrap_or(&Value::Null))?;
                 Ok(s.state_msg(&st, "model"))
             }
             _ => Err("\u{0}".into()),
