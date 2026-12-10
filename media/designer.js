@@ -238,7 +238,7 @@
     const t = e.target.closest && e.target.closest("[data-tip]");
     if (t === tipTarget) return;
     hideTip();
-    if (t) { tipTarget = t; tipTimer = setTimeout(() => showTip(t), Date.now() - tipLast < 500 ? 0 : 600); }
+    if (t) { tipTarget = t; tipTimer = setTimeout(() => showTip(t), Date.now() - tipLast < 500 ? 0 : 300); }
   });
   document.addEventListener("focusin", (e) => { const t = e.target.closest && e.target.closest("[data-tip]"); hideTip(); if (t && t.matches(":focus-visible")) showTip(t); });
   document.addEventListener("focusout", hideTip);
