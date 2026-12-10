@@ -121,6 +121,13 @@ button { cursor: default; }
 .muted { color: var(--text-3); }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* one value for every side, or each side on its own (padding, margin, corner radius) */
+.sub-h { display: flex; align-items: center; min-height: 24px; margin: 8px 0 4px; color: var(--text-2); font-size: 11px; }
+.sub-h > span { flex: 1; }
+.grid2.sides { margin-top: 8px; }
+.iconbtn.sides-tog { width: 24px; height: 24px; flex: none; }
+.fld > .iconbtn.sides-tog { width: 22px; height: 22px; margin-right: 3px; }
+.fld > .unit + .iconbtn.sides-tog { margin-left: -4px; }
 .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .row:first-child { margin-top: 0; }
 .row > .fld { flex: 1; }

@@ -2,7 +2,7 @@
   "name": "t3-theme-studio",
   "displayName": "T3 Theme Studio",
   "description": "Figma-style designer for T3 Code themes, with a built-in code editor. Click elements, style them, drop in images and fonts (auto-inlined), and watch T3 Code update live.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "icon": "media/icon.png",
   "license": "MIT",
   "keywords": [
