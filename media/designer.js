@@ -17,8 +17,12 @@
   const EMBED = QS.get("embed") === "1" && window.parent !== window;
   if (EMBED) document.documentElement.classList.add("embedded");
   const STATE_KEY = "t3ts" + (QS.get("k") ? ":" + QS.get("k") : "");
-  const DOCK_TABS = [["code", "코드"], ["problems", "문제"]];
+  // every panel tab sits in a dock: the left or right panel, the drawer under the canvas, or a window of its own
+  const DOCK_TABS = [["layers", "레이어"], ["assets", "에셋"], ["design", "디자인"], ["roles", "색 역할"], ["code", "코드"], ["problems", "문제"]];
   const TAB_NAME = Object.fromEntries(DOCK_TABS);
+  const HOME = { layers: "left", assets: "left", design: "right", roles: "right", code: "bottom", problems: "bottom" };
+  const PLACES = ["left", "right", "bottom"];
+  const PLACE_NAME = { left: "왼쪽 패널", right: "오른쪽 패널", bottom: "아래 패널", window: "새 창" };
   // one tab popped out into its own window (see "docks" below)
   const PANEL = TAB_NAME[QS.get("panel")] ? QS.get("panel") : null;
   if (PANEL) document.documentElement.classList.add("panel-window");
@@ -26,6 +30,7 @@
   // ================================================================ bridge
   const listeners = [];
   const emit = (m) => listeners.forEach((f) => f(m));
+  const CLIENT = Math.random().toString(36).slice(2, 10);
   let reqSeq = 0;
   const pending = new Map();
   const bridge = httpBridge();
@@ -39,18 +44,20 @@
     };
     const es = new EventSource(`api/events?t=${encodeURIComponent(CFG.token)}`);
     es.onmessage = (e) => { try { emit(JSON.parse(e.data)); } catch {} };
+    // edits carry this page's id: the server's broadcast of the change names it, so the other pages of the file
+    // (the designer, its panel windows) take the new model and this one doesn't apply its own edit twice
     const routes = {
       ready: () => call("GET", "api/state"),
-      update: (m) => call("POST", "api/update", { model: m.model }),
-      text: (m) => call("POST", "api/text", { text: m.text }),
+      update: (m) => call("POST", "api/update", { model: m.model, client: CLIENT }),
+      text: (m) => call("POST", "api/text", { text: m.text, client: CLIENT }),
       addAsset: (m) => call("POST", "api/asset", m),
       deleteAsset: (m) => call("POST", "api/asset-delete", m),
       setBackground: (m) => call("POST", "api/bg", m),
       removeBackground: () => call("POST", "api/bg-delete", {}),
       apply: () => call("POST", "api/apply", {}),
       active: () => call("POST", "api/active", {}),
-      undo: () => call("POST", "api/undo", {}),
-      redo: () => call("POST", "api/redo", {}),
+      undo: () => call("POST", "api/undo", { client: CLIENT }),
+      redo: () => call("POST", "api/redo", { client: CLIENT }),
     };
     return {
       send: (m) => {
@@ -72,21 +79,28 @@
   const S = {
     model: null, assets: [], built: null, bgUrl: null, assetBase: CFG.assetBase || "", fileName: "",
     sel: saved.sel || null, selMode: saved.selMode || "all", preview: saved.preview || null,
-    leftTab: saved.leftTab || "layers", rightTab: saved.rightTab || "design",
-    // which dock each code/CSS tab sits in (bottom | right | window) and the open tab of each dock
-    place: Object.fromEntries(DOCK_TABS.map(([t]) => [t, ["bottom", "right"].includes((saved.place || {})[t]) ? saved.place[t] : "bottom"])), home: {},
-    dockTab: { bottom: saved.drawerTab || "code", right: saved.sideTab || "code", window: PANEL },
-    drawerOpen: saved.drawerOpen === true || !!PANEL, drawerH: saved.drawerH || 0, sideW: saved.sideW || 420, text: "",
+    // which dock each tab sits in (left | right | bottom | window), the open tab of each dock, the panels' widths
+    place: Object.fromEntries(DOCK_TABS.map(([t]) => [t, PLACES.includes((saved.place || {})[t]) ? saved.place[t] : HOME[t]])), home: {},
+    dockTab: { left: (saved.dockTab || {}).left || saved.leftTab || "layers", right: (saved.dockTab || {}).right || saved.rightTab || "design",
+      bottom: (saved.dockTab || {}).bottom || saved.drawerTab || "code", window: PANEL },
+    dockW: { left: (saved.dockW || {}).left || 240, right: (saved.dockW || {}).right || 280 },
+    drawerOpen: saved.drawerOpen === true || !!PANEL, drawerH: saved.drawerH || 0, text: "",
     collapsed: new Set(saved.collapsed || []), roleOpen: new Set(saved.roleOpen || ["기본 (Foundation)"]),
     advOpen: !!saved.advOpen, showAbsent: !!saved.showAbsent, tool: "move", layerFilter: "", roleFilter: "", active: undefined,
     status: { kind: "busy", text: "불러오는 중" },
   };
-  // a panel window shares the designer's saved state (same key) but never writes it
-  const persist = () => PANEL || (chan.post({ type: "sel", sel: S.sel, mode: S.selMode }), bridge.setState({
-    sel: S.sel, selMode: S.selMode, preview: S.preview, leftTab: S.leftTab, rightTab: S.rightTab, drawerTab: S.dockTab.bottom, sideTab: S.dockTab.right,
-    place: Object.fromEntries(DOCK_TABS.map(([t]) => [t, S.place[t] === "window" ? S.home[t] || "bottom" : S.place[t]])), sideW: S.sideW,
-    drawerOpen: S.drawerOpen, drawerH: S.drawerH, collapsed: [...S.collapsed], roleOpen: [...S.roleOpen], advOpen: S.advOpen, showAbsent: S.showAbsent,
-  }));
+  // the selection (and which of its matches was clicked) and the preview mode travel between the designer and
+  // its panel windows; a panel window shares the designer's saved state (same key) but never writes it
+  const selNote = () => ({ sel: S.sel, mode: S.selMode, preview: S.preview, idx: selPicked ? selElements().indexOf(selPicked) : -1 });
+  const persist = () => {
+    if (PANEL) { chan.post({ type: "pick", ...selNote() }); return; }
+    chan.post({ type: "sel", ...selNote() });
+    bridge.setState({
+      sel: S.sel, selMode: S.selMode, preview: S.preview, dockTab: { left: S.dockTab.left, right: S.dockTab.right, bottom: S.dockTab.bottom },
+      place: Object.fromEntries(DOCK_TABS.map(([t]) => [t, S.place[t] === "window" ? S.home[t] || HOME[t] : S.place[t]])), dockW: S.dockW,
+      drawerOpen: S.drawerOpen, drawerH: S.drawerH, collapsed: [...S.collapsed], roleOpen: [...S.roleOpen], advOpen: S.advOpen, showAbsent: S.showAbsent,
+    });
+  };
   const mode = () => S.preview || S.model.meta.appearance;
   const modeName = (m) => (m === "dark" ? "다크" : "라이트");
 
@@ -288,7 +302,7 @@
   function changed(commit) {
     dirty = true;
     renderFrameCss();
-    if (S.leftTab === "layers") renderLeftBody();
+    refreshTab("layers");
     setStatus("busy", "반영 중");
     clearTimeout(sendTimer);
     sendTimer = setTimeout(flush, commit ? 30 : 220);
@@ -325,7 +339,7 @@
     const errs = (b.diagnostics || []).filter((d) => d.severity === "error");
     if (errs.length) setStatus("err", `오류 ${errs.length}개, 반영 안 됨`);
     else if (!dirty) setStatus("ok", /liveSync/.test(b.message || "") ? "저장하면 반영" : "T3 Code와 동기화됨");
-    if (S.leftTab === "assets") renderLeftBody();
+    refreshTab("assets");
     refreshTab("problems");
     if (codeEd) codeEd.setDiagnostics(b.diagnostics);
     renderDockTabs();
@@ -339,7 +353,7 @@
         S.model = m.model; S.assets = m.assets || []; S.bgUrl = m.bgUrl || null; S.assetBase = m.assetBase || S.assetBase; S.fileName = m.fileName || ""; S.t3CssUrl = m.t3CssUrl || null; S.t3Prefs = m.t3Prefs || null;
         if (!S.preview) S.preview = S.model.meta.appearance;
         if ("active" in m) S.active = m.active;
-        if (!PANEL) mountCanvas();
+        if (!PANEL) mountCanvas(); else if (PANEL === "layers" || PANEL === "design") mountShadowPreview();
         renderAll(); applyBuilt(m.built);
         if (!("active" in m) || m.active === undefined) bridge.send({ type: "active" });
         break;
@@ -354,12 +368,19 @@
         closePop();
         renderFrameCss(); renderAll(); applyBuilt(m.built);
         break;
+      case "text":
+        // another page of this file changed it (a panel window, the code tab elsewhere, its undo)
+        if (m.from === CLIENT || !m.model || dirty) break;
+        S.model = m.model;
+        closePop();
+        renderFrameCss(); renderAll(); applyBuilt(m.built);
+        break;
       case "built": applyBuilt(m); break;
       case "assets":
         S.assets = m.assets || [];
-        renderLeftBody(); renderFrameCss(); if (m.built) applyBuilt(m.built);
+        renderDockTabs(); refreshTab("assets"); renderFrameCss(); if (m.built) applyBuilt(m.built);
         break;
-      case "bg": S.bgUrl = m.bgUrl || null; renderFrameCss(); renderLeftBody(); break;
+      case "bg": S.bgUrl = m.bgUrl || null; renderFrameCss(); refreshTab("assets"); break;
       case "toast": toast(m.text, m.kind); break;
     }
   });
@@ -379,24 +400,7 @@
     catcher = h("div", { class: "catcher", "aria-hidden": "true" });
     viewport = h("div", { class: "viewport", id: "viewport", role: "region", "aria-label": "캔버스. Ctrl+휠로 확대, Space+드래그로 이동" }, frameShadow, stage, overlays, catcher, h("div", { id: "banner" }), h("div", { id: "toolbar" }));
     host.append(viewport);
-    const real = !!(S.t3CssUrl && CFG.t3Preview);
-    S.realPreview = real;
-    if (real) {
-      // T3 Code's own stylesheet (read from the local install) + a snapshot of its real markup
-      const P = CFG.t3Preview;
-      const attrs = Object.entries(P.htmlAttrs || {}).map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
-      const styleTag = (s) => `<style>${s.replace(/<\/style/gi, "<\\/style")}</style>`;
-      const t3css = `<link rel="stylesheet" href="${esc(S.t3CssUrl)}">`;
-      // index.html's own <style> sits before the app stylesheet (whose body{font-family:var(--font-sans)} must
-      // win, or a custom interface font never shows); styles the app injects at runtime come after it
-      const boot = (s) => /^html,body,#root\{/.test(s);
-      const before = (P.styles || []).filter(boot).map(styleTag).join("");
-      const inline = (P.styles || []).filter((s) => !boot(s)).map(styleTag).join("");
-      frame.srcdoc = `<!doctype html><html class="dark" data-theme-id="t3-theme-studio-preview"${attrs}><head><meta charset="utf-8"><base href="${esc(S.assetBase)}">${before}${t3css}${inline}<style id="preview-fix">html,body{overflow:hidden}</style><style id="vars"></style><style id="user"></style></head><body>${P.body}</body></html>`;
-    } else {
-      const [css, body] = CFG.mockHtml.split("<!--BODY-->");
-      frame.srcdoc = `<!doctype html><html class="dark"><head><meta charset="utf-8"><base href="${esc(S.assetBase)}">${css}<style id="vars"></style><style id="user"></style></head><body>${body}</body></html>`;
-    }
+    frame.srcdoc = previewSrcdoc();
     frame.addEventListener("load", () => { fdoc = frame.contentDocument; applyT3Prefs(); wireFrame(); renderFrameCss(); fit(); renderLeftBody(); });
 
     viewport.addEventListener("wheel", (e) => { const r = viewport.getBoundingClientRect(); onWheel(e, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
@@ -411,6 +415,36 @@
     viewport.addEventListener("pointerup", endPan);
     new ResizeObserver(() => { if (cam.auto) fit(); else drawOverlays(); }).observe(viewport);
     renderToolbar();
+  }
+  /**
+   * A panel window showing the layers or the design tab has no canvas, but those tabs read the preview (which
+   * elements exist, the selected element's parents and layout). It gets the same preview, laid out off screen.
+   */
+  function mountShadowPreview() {
+    if (frame) return;
+    frame = h("iframe", { class: "frame", title: "", "aria-hidden": "true", tabindex: "-1", width: W, height: H });
+    document.body.append(h("div", { class: "shadow-preview", "aria-hidden": "true" }, frame));
+    frame.srcdoc = previewSrcdoc();
+    frame.addEventListener("load", () => { fdoc = frame.contentDocument; applyT3Prefs(); renderFrameCss(); renderLeftBody(); renderRight(); });
+  }
+  function previewSrcdoc() {
+    const real = !!(S.t3CssUrl && CFG.t3Preview);
+    S.realPreview = real;
+    if (real) {
+      // T3 Code's own stylesheet (read from the local install) + a snapshot of its real markup
+      const P = CFG.t3Preview;
+      const attrs = Object.entries(P.htmlAttrs || {}).map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
+      const styleTag = (s) => `<style>${s.replace(/<\/style/gi, "<\\/style")}</style>`;
+      const t3css = `<link rel="stylesheet" href="${esc(S.t3CssUrl)}">`;
+      // index.html's own <style> sits before the app stylesheet (whose body{font-family:var(--font-sans)} must
+      // win, or a custom interface font never shows); styles the app injects at runtime come after it
+      const boot = (s) => /^html,body,#root\{/.test(s);
+      const before = (P.styles || []).filter(boot).map(styleTag).join("");
+      const inline = (P.styles || []).filter((s) => !boot(s)).map(styleTag).join("");
+      return `<!doctype html><html class="dark" data-theme-id="t3-theme-studio-preview"${attrs}><head><meta charset="utf-8"><base href="${esc(S.assetBase)}">${before}${t3css}${inline}<style id="preview-fix">html,body{overflow:hidden}</style><style id="vars"></style><style id="user"></style></head><body>${P.body}</body></html>`;
+    }
+    const [css, body] = CFG.mockHtml.split("<!--BODY-->");
+    return `<!doctype html><html class="dark"><head><meta charset="utf-8"><base href="${esc(S.assetBase)}">${css}<style id="vars"></style><style id="user"></style></head><body>${body}</body></html>`;
   }
 
   // Camera writes are batched: input handlers only change `cam`, and the DOM is updated once per frame.
@@ -467,8 +501,9 @@
     applyCam();
   }
   const zk = () => (zoomAnim ? zoomAnim.k : cam.k); // where the zoom is heading, so repeated +/- presses compound
-  const zoomCenter = (k) => animateZoom(k, viewport.clientWidth / 2, viewport.clientHeight / 2);
+  const zoomCenter = (k) => { if (viewport) animateZoom(k, viewport.clientWidth / 2, viewport.clientHeight / 2); };
   function zoomToSelection() {
+    if (!viewport) { chan.post({ type: "zoomsel" }); return; } // a panel window: the designer's canvas zooms
     const el = selElements()[0];
     if (!el) return fit();
     zoomAnim = null;
@@ -503,7 +538,7 @@
     applyCam();
   }
   function endPan() { pan = null; if (viewport) viewport.classList.remove("panning"); }
-  function setTool(t) { S.tool = t; viewport.classList.toggle("tool-hand", t === "hand"); renderToolbar(); }
+  function setTool(t) { if (!viewport) return; S.tool = t; viewport.classList.toggle("tool-hand", t === "hand"); renderToolbar(); }
 
   /** The user's T3 Code font settings on the preview's <html>, as T3 Code itself sets them. */
   function applyT3Prefs() {
@@ -757,7 +792,9 @@
     if (el !== undefined) selPicked = el;
     if (sel === S.sel) return;
     S.sel = sel;
-    if (sel) S.rightTab = "design";
+    // picking an element brings its properties up when the color roles share their dock
+    const dw = S.place.design;
+    if (sel && !PANEL && dw !== "window" && S.dockTab[dw] === "roles") { S.dockTab[dw] = "design"; dockHead(dw); }
     persist(); closePop();
     drawOverlays(); renderLeftBody(); renderRight();
   }
@@ -853,20 +890,9 @@
       iconBtn("x", "닫기", () => { bannerDismissed = true; renderBanner(); }, { size: 14 })));
   }
 
-  // ================================================================ left panel
-  function renderLeft() {
-    const l = $("#left");
-    if (!l) return;
-    l.innerHTML = "";
-    l.append(tabs("left", [["layers", "레이어"], ["assets", "에셋", S.assets.length ? h("span", { class: "count" }, S.assets.length) : null]], S.leftTab, (v) => { S.leftTab = v; persist(); renderLeft(); }),
-      h("div", { class: "scroll", id: "panel-left", role: "tabpanel", "aria-labelledby": `tab-left-${S.leftTab}` }));
-    renderLeftBody();
-  }
-  function renderLeftBody() {
-    const p = $("#panel-left");
-    if (!p || !S.model) return;
-    keepFocus(() => { const top = p.scrollTop; p.innerHTML = ""; S.leftTab === "layers" ? renderLayers(p) : renderAssets(p); p.scrollTop = top; });
-  }
+  // ================================================================ layers and assets
+  /** Re-draw the layers and assets tabs wherever they are on screen. */
+  function renderLeftBody() { refreshTab("layers"); refreshTab("assets"); }
 
   // ---------------------------------------------------------------- layers tree
   function renderLayers(p) {
@@ -1325,8 +1351,10 @@
     renderHead(); renderBody();
     document.body.append(el);
     const ar = anchor.getBoundingClientRect();
-    const panel = $("#right").getBoundingClientRect();
-    el.style.left = Math.max(8, panel.left - el.offsetWidth - 8) + "px";
+    // beside the panel it came from: left of a panel on the right, right of one on the left
+    const panel = (anchor.closest(".dock") || document.body).getBoundingClientRect();
+    const onLeft = panel.left + panel.width / 2 < innerWidth / 2 && panel.right + el.offsetWidth + 8 <= innerWidth;
+    el.style.left = (onLeft ? panel.right + 8 : Math.max(8, panel.left - el.offsetWidth - 8)) + "px";
     el.style.top = clamp(ar.top - 48, 8, innerHeight - el.offsetHeight - 8) + "px";
     el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(true); } });
     const outside = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target) && !(menuEl && menuEl.contains(e.target))) closePop(false); };
@@ -1336,24 +1364,9 @@
     if (first) first.focus();
   }
 
-  // ================================================================ right panel
-  function renderRight() {
-    const r = $("#right");
-    if (!r || !S.model) return;
-    closePop();
-    const sc = $("#panel-right");
-    const top = sc ? sc.scrollTop : 0;
-    keepFocus(() => {
-      r.innerHTML = "";
-      r.append(tabs("right", [["design", "디자인"], ["roles", "색 역할"]], S.rightTab, (t) => { S.rightTab = t; persist(); renderRight(); }));
-      const body = h("div", { class: "scroll", id: "panel-right", role: "tabpanel", "aria-labelledby": `tab-right-${S.rightTab}` });
-      r.append(body);
-      if (S.rightTab === "roles") renderRoles(body);
-      else if (!S.sel) renderThemePanel(body);
-      else renderInspector(body);
-      body.scrollTop = top;
-    });
-  }
+  // ================================================================ design and color roles
+  /** Re-draw the design and color role tabs wherever they are on screen. */
+  function renderRight() { closePop(); refreshTab("design"); refreshTab("roles"); }
 
   function renderThemePanel(b) {
     const meta = S.model.meta;
@@ -1474,7 +1487,10 @@
   function focusRole(role) {
     const g = DATA.GROUPS.find((x) => x.roles.some(([r]) => r === role));
     if (g) S.roleOpen.add(g.title);
-    S.rightTab = "roles"; S.roleFilter = ""; persist();
+    S.roleFilter = "";
+    // the color roles tab may be in another window: that one shows the role
+    if (!hostsTab("roles")) { chan.post({ type: "role", role }); if (!PANEL) showTab("roles"); return; }
+    if (!PANEL) { S.dockTab[S.place.roles] = "roles"; if (S.place.roles === "bottom") S.drawerOpen = true; persist(); renderDocks(); renderTop(); }
     renderRight();
     const row = document.querySelector(`.role[data-role="${role}"]`);
     if (!row) return;
@@ -1648,19 +1664,23 @@
   }
 
   // ================================================================ docks
-  // The code and problem tabs live in a dock: the bottom drawer, a column right of the canvas, or a window of
-  // their own (this same page with ?panel=<tab>). Tabs are dragged between them; a tab dropped outside the
-  // window opens in a new window. The windows talk over a BroadcastChannel; the file itself syncs through the
-  // server like any other client, so the undo history is shared.
+  // Every panel tab (layers, assets, design, color roles, code, problems) lives in a dock: the left or right
+  // panel, the drawer under the canvas, or a window of its own (this same page with ?panel=<tab>). Tabs are
+  // dragged between them or moved with the dock's menu; a tab dropped outside the window opens in a new window.
+  // The windows talk over a BroadcastChannel (selection, preview mode, "show this"); the file itself syncs
+  // through the server like any other client, so the undo history is shared.
   const tabsIn = (where) => DOCK_TABS.map(([t]) => t).filter((t) => (PANEL ? t === PANEL && where === "window" : S.place[t] === where));
   function curTab(where) { const ts = tabsIn(where); return ts.includes(S.dockTab[where]) ? S.dockTab[where] : ts[0] || null; }
   const placeOf = (t) => (PANEL ? (t === PANEL ? "window" : null) : S.place[t]);
   function isShown(t) {
     const w = placeOf(t);
-    if (w === "window") return !!PANEL;
-    return w === "right" ? curTab("right") === t : w === "bottom" ? S.drawerOpen && curTab("bottom") === t : false;
+    if (!w) return false;
+    if (w === "window") return PANEL === t;
+    return curTab(w) === t && (w !== "bottom" || S.drawerOpen);
   }
-  const hostsCode = () => (PANEL ? PANEL === "code" : S.place.code !== "window");
+  /** Whether this window draws the tab: a panel window its own, the designer every tab not in a window. */
+  const hostsTab = (t) => (PANEL ? PANEL === t : S.place[t] !== "window");
+  const hostsCode = () => hostsTab("code");
   /** Bring a tab into view wherever it lives. */
   function showTab(t) {
     if (PANEL) { if (t !== PANEL) chan.post({ type: "show", tab: t }); return; }
@@ -1670,22 +1690,26 @@
     if (w === "bottom") S.drawerOpen = true;
     persist(); renderDocks(); renderTop();
   }
-  /** Put a tab in the bottom drawer, the right column or its own window. */
+  /** Put a tab in the left or right panel, the bottom drawer or its own window. */
   function moveTab(t, where, at) {
     if (PANEL) { chan.post({ type: "dock", tab: t, where }); return; }
     if (where === "window") { popOut(t, at); return; }
+    if (S.place[t] === where) { showTab(t); return; }
     if (S.place[t] === "window") { closedAt[t] = Date.now(); chan.post({ type: "close", tab: t }); }
     S.place[t] = where; S.dockTab[where] = t;
     if (where === "bottom") S.drawerOpen = true;
     persist(); renderDocks(); renderTop();
     if (t === "code") requestAnimationFrame(() => codeEditor().focus());
   }
+  // a new window's size: the code wide, the panels narrow and tall
+  const WIN_SIZE = { code: [860, 720], problems: [640, 420], layers: [320, 720], assets: [340, 640], design: [340, 800], roles: [380, 720] };
   function popOut(t, at) {
     if (S.place[t] === "window") { chan.post({ type: "focus", tab: t }); return; }
     flush(); if (t === "code" && codeEd) codeEd.flush();
     const u = new URL(location.href);
     u.searchParams.delete("embed"); u.searchParams.delete("shell"); u.searchParams.set("panel", t);
-    const w = Math.round(Math.min(860, screen.availWidth - 40)), hh = Math.round(Math.min(720, screen.availHeight - 40));
+    const [sw, sh] = WIN_SIZE[t] || [640, 640];
+    const w = Math.round(Math.min(sw, screen.availWidth - 40)), hh = Math.round(Math.min(sh, screen.availHeight - 40));
     const x = Math.round(at ? at.x - 160 : window.screenX + 120), y = Math.round(at ? at.y - 16 : window.screenY + 120);
     // the spot goes in the URL: the desktop app places the window from it (window.open's left/top break on a
     // monitor with negative coordinates), a browser popup moves itself there
@@ -1704,18 +1728,30 @@
     return { post: (m) => { try { if (bc) bc.postMessage(m); } catch {} }, on: (f) => subs.push(f) };
   })();
   const seen = {}, closedAt = {};
+  const matchOf = (sel, idx) => {
+    if (!fdoc || !sel || sel.startsWith("::") || !(idx >= 0)) return null;
+    try { return fdoc.querySelectorAll(sel)[idx] || null; } catch { return null; }
+  };
   if (!PANEL) {
     // a panel window says it's alive every second; one that went quiet (closed, crashed) gives its tab back
-    const back = (t) => { if (S.place[t] !== "window") return; S.place[t] = S.home[t] || "bottom"; S.dockTab[S.place[t]] = t; persist(); renderDocks(); renderTop(); };
+    const back = (t) => { if (S.place[t] !== "window") return; S.place[t] = S.home[t] || HOME[t]; S.dockTab[S.place[t]] = t; persist(); renderDocks(); renderTop(); };
     chan.on((m) => {
       if (!S.model) return;
       if (m.type === "hb" && TAB_NAME[m.tab]) {
         seen[m.tab] = Date.now();
         if (S.place[m.tab] !== "window" && Date.now() - (closedAt[m.tab] || 0) > 3000) { S.home[m.tab] = S.place[m.tab]; S.place[m.tab] = "window"; persist(); renderDocks(); renderTop(); }
       } else if (m.type === "gone" && TAB_NAME[m.tab]) back(m.tab);
-      else if (m.type === "dock" && TAB_NAME[m.tab]) moveTab(m.tab, m.where === "right" ? "right" : "bottom");
+      else if (m.type === "dock" && TAB_NAME[m.tab]) moveTab(m.tab, PLACES.includes(m.where) ? m.where : HOME[m.tab]);
       else if (m.type === "show" && TAB_NAME[m.tab]) showTab(m.tab);
       else if (m.type === "reveal" && hostsCode()) openCode(m.offset);
+      else if (m.type === "role" && hostsTab("roles")) focusRole(m.role);
+      else if (m.type === "zoomsel") zoomToSelection();
+      else if (m.type === "pick") {
+        // a panel window picked something (a layer, a parent, the mode to style)
+        if (m.preview && m.preview !== S.preview) setPreview(m.preview);
+        if (m.sel !== S.sel) { S.selMode = m.mode || "all"; select(m.sel, matchOf(m.sel, m.idx)); }
+        else if ((m.mode || "all") !== S.selMode) { S.selMode = m.mode || "all"; persist(); renderRight(); drawOverlays(); }
+      }
     });
     // timers in a minimized window can slow to one a minute, so the backup timeout is longer than that
     setInterval(() => { chan.post({ type: "main" }); for (const [t] of DOCK_TABS) if (S.place[t] === "window" && Date.now() - (seen[t] || 0) > 65000) back(t); }, 1000);
@@ -1732,10 +1768,17 @@
     chan.on((m) => {
       if (m.type === "main") { clearTimeout(byeTimer); byeTimer = null; }
       else if (m.type === "bye") { clearTimeout(byeTimer); byeTimer = setTimeout(closeSelf, 2500); }   // unless it was only a reload
-      else if (m.type === "sel") { S.sel = m.sel; S.selMode = m.mode || "all"; }
+      else if (m.type === "sel") {
+        // the designer's selection and preview mode
+        let redraw = false;
+        if (m.preview && m.preview !== S.preview) { S.preview = m.preview; renderFrameCss(); redraw = true; }
+        if (m.sel !== S.sel || (m.mode || "all") !== S.selMode) { S.sel = m.sel; S.selMode = m.mode || "all"; selPicked = matchOf(m.sel, m.idx); redraw = true; }
+        if (redraw && S.model) { closePop(); renderLeftBody(); renderRight(); }
+      }
       else if (m.type === "close" && m.tab === PANEL) closeSelf();
       else if (m.type === "focus" && m.tab === PANEL) window.focus();
       else if (m.type === "reveal" && hostsCode()) openCode(m.offset);
+      else if (m.type === "role" && hostsTab("roles") && S.model) focusRole(m.role);
     });
     const at = (QS.get("at") || "").split(",").map(Number);
     if (at.length === 2 && at.every(Number.isFinite)) try { window.moveTo(at[0], at[1]); } catch {}
@@ -1771,9 +1814,11 @@
   const isTabDrag = (e) => !!(e.dataTransfer && [...e.dataTransfer.types].includes(DRAG_TYPE));
   function showDropZones() {
     if (PANEL || dropUi) return;
-    const c = document.querySelector("main.center");
-    if (!c) return;
-    const r = c.getBoundingClientRect();
+    const app = document.querySelector(".app"), top = $("#top");
+    if (!app) return;
+    // over everything under the top bar: a strip on each side and one along the bottom
+    const a = app.getBoundingClientRect(), t0 = top ? top.getBoundingClientRect().bottom : a.top;
+    const r = { left: a.left, top: t0, right: a.right, bottom: a.bottom, width: a.width, height: a.bottom - t0 };
     const zone = (where, label, icon, box) => {
       const z = h("div", { class: "dz", "data-where": where, style: { left: box[0] + "px", top: box[1] + "px", width: box[2] + "px", height: box[3] + "px" } }, ic(icon, 20), h("span", {}, label));
       z.addEventListener("dragover", (e) => { if (!isTabDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; z.classList.add("over"); });
@@ -1789,11 +1834,13 @@
       });
       return z;
     };
-    const bh = Math.max(120, Math.round(r.height * 0.32)), rw = Math.max(200, Math.round(r.width * 0.3));
+    const g = 12, sw = clamp(Math.round(r.width * 0.2), 160, 300), bh = clamp(Math.round(r.height * 0.28), 110, 240);
+    const sideH = r.height - bh - g * 3;
     dropUi = h("div", { class: "dock-drop" },
-      zone("bottom", "아래에 놓기", "layout-bottombar", [r.left + 12, r.bottom - bh - 12, r.width - 24 - rw - 12, bh]),
-      zone("right", "오른쪽에 놓기", "layout-sidebar-right", [r.right - rw - 12, r.top + 12, rw, r.height - 24]),
-      dragging ? zone("window", "새 창으로 열기", "external-link", [r.left + (r.width - rw - 24) / 2 - 90, r.top + 24, 180, 64]) : null);
+      zone("left", "왼쪽에 놓기", "layout-sidebar", [r.left + g, r.top + g, sw, sideH]),
+      zone("right", "오른쪽에 놓기", "layout-sidebar-right", [r.right - sw - g, r.top + g, sw, sideH]),
+      zone("bottom", "아래에 놓기", "layout-bottombar", [r.left + g, r.bottom - bh - g, r.width - g * 2, bh]),
+      dragging ? zone("window", "새 창으로 열기", "external-link", [r.left + r.width / 2 - 90, r.top + g + sideH / 2 - 32, 180, 64]) : null);
     dropUi.addEventListener("dragleave", (e) => { if (!e.relatedTarget && !dragging) hideDropZones(); });
     document.body.append(dropUi);
   }
@@ -1805,35 +1852,53 @@
   }
 
   // ---------------------------------------------------------------- rendering
+  /** A dock's head: its tabs, then the tab's own tools, the move menu and (drawer) the fold button. Same in every dock. */
   function dockHead(where) {
     const t = $(`#dockTabs-${where}`);
     if (!t || !S.model) return;
-    t.innerHTML = "";
     const ts = tabsIn(where), cur = curTab(where);
     const n = ((S.built && S.built.diagnostics) || []).length;
-    const badge = (id) => (id === "problems" && n ? h("span", { class: "badge", "aria-label": `${n}개` }, n) : null);
+    const extra = (id) => (id === "problems" && n ? h("span", { class: "badge", "aria-label": `${n}개` }, n)
+      : id === "assets" && S.assets.length ? h("span", { class: "count" }, S.assets.length) : null);
     const open = where !== "bottom" || S.drawerOpen;
-    const tl = tabs("dock-" + where, ts.map((id) => [id, TAB_NAME[id], badge(id)]), open ? cur : "", (id) => showTab(id), { label: where === "bottom" ? "아래 패널" : where === "right" ? "오른쪽 패널" : TAB_NAME[PANEL] });
-    tl.style.flex = "1";
+    const tl = tabs("dock-" + where, ts.map((id) => [id, TAB_NAME[id], extra(id)]), open ? cur : "", (id) => showTab(id), { label: where === "window" ? TAB_NAME[PANEL] : PLACE_NAME[where] });
     tl.querySelectorAll("[role=tab]").forEach((x) => {
       const id = x.id.replace(`tab-dock-${where}-`, "");
       x.setAttribute("aria-controls", `dockBody-${where}`);
-      x.setAttribute("data-tip", "끌어서 아래, 오른쪽, 창 밖으로 옮길 수 있어요");
+      x.setAttribute("data-tip", "끌어서 다른 패널이나 창 밖으로 옮길 수 있어요");
       tabDraggable(x, id);
     });
     if (tl.firstChild && !tl.querySelector("[tabindex='0']")) tl.firstChild.setAttribute("tabindex", "0");
     const acts = [];
     if (cur === "code" && open && hostsCode()) acts.push(codeJumpMenu());
-    if (cur && where === "window") {
-      acts.push(h("button", { type: "button", class: "btn ghost small", onclick: () => moveTab(cur, "bottom") }, ic("layout-bottombar", 14), "아래에 넣기"),
-        h("button", { type: "button", class: "btn ghost small", onclick: () => moveTab(cur, "right") }, ic("layout-sidebar-right", 14), "오른쪽에 넣기"));
-    } else if (cur && open) {
-      acts.push(where === "bottom" ? iconBtn("layout-sidebar-right", `${TAB_NAME[cur]} 탭을 오른쪽으로 옮기기`, () => moveTab(cur, "right"), { fk: "dock-move-" + where })
-        : iconBtn("layout-bottombar", `${TAB_NAME[cur]} 탭을 아래로 옮기기`, () => moveTab(cur, "bottom"), { fk: "dock-move-" + where }),
-        iconBtn("external-link", `${TAB_NAME[cur]} 탭을 새 창으로 열기`, () => moveTab(cur, "window"), { fk: "dock-pop-" + where }));
-    }
+    if (cur && open) acts.push(moveMenuButton(cur, where));
     if (where === "bottom" && ts.length) acts.push(iconBtn(S.drawerOpen ? "chevron-down" : "chevron-up", S.drawerOpen ? "아래 패널 접기" : "아래 패널 펼치기", () => { S.drawerOpen = !S.drawerOpen; persist(); renderDocks(); renderTop(); }, { fk: "drawer-toggle" }));
-    t.append(tl, ...acts);
+    keepFocus(() => t.replaceChildren(tl, ...acts));
+  }
+  function moveMenuButton(tab, where) {
+    const b = iconBtn("dots", `${TAB_NAME[tab]} 탭 옮기기`, () => openMoveMenu(b, tab, where), { fk: "dock-menu-" + where });
+    b.setAttribute("aria-haspopup", "menu");
+    b.setAttribute("aria-expanded", "false");
+    return b;
+  }
+  function openMoveMenu(anchor, tab, where) {
+    if (menuEl) return closeMenu(true);
+    const item = (icon, label, fn) => h("button", { type: "button", role: "menuitem", tabindex: "-1", onclick: () => { closeMenu(false); fn(); } }, ic(icon, 14), label);
+    const to = [["left", "layout-sidebar", "왼쪽 패널로 옮기기"], ["right", "layout-sidebar-right", "오른쪽 패널로 옮기기"], ["bottom", "layout-bottombar", "아래 패널로 옮기기"]].filter(([w]) => w !== where);
+    menuEl = h("div", { class: "menu", role: "menu", "aria-label": `${TAB_NAME[tab]} 탭 옮기기` },
+      ...to.map(([w, icon, label]) => item(icon, label, () => moveTab(tab, w))),
+      where === "window" ? null : h("hr"),
+      where === "window" ? null : item("external-link", "새 창으로 열기", () => moveTab(tab, "window")));
+    menuEl._anchor = anchor;
+    document.body.append(menuEl);
+    const r = anchor.getBoundingClientRect(), mh = menuEl.offsetHeight, mw = menuEl.offsetWidth;
+    menuEl.style.left = clamp(r.right - mw, 8, innerWidth - mw - 8) + "px";
+    menuEl.style.top = (r.bottom + 4 + mh <= innerHeight - 8 ? r.bottom + 4 : Math.max(8, r.top - mh - 4)) + "px";
+    anchor.setAttribute("aria-expanded", "true");
+    roving(menuEl, "[role=menuitem]", { vertical: true });
+    menuEl.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); closeMenu(true); } });
+    menuEl.querySelector("[role=menuitem]").focus();
+    setTimeout(() => document.addEventListener("pointerdown", function out(e) { if (menuEl && !menuEl.contains(e.target) && !anchor.contains(e.target)) closeMenu(false); document.removeEventListener("pointerdown", out, true); }, true));
   }
   /**
    * Places in the theme file to jump to: the two color blocks, every element the designer styled (by its
@@ -1883,20 +1948,20 @@
     sel.addEventListener("change", () => { const v = sel.value; sel.value = ""; if (v !== "") codeEditor().reveal(Number(v)); });
     return h("div", { class: "fld jump" }, sel);
   }
-  function renderDockTabs() { for (const w of PANEL ? ["window"] : ["bottom", "right"]) dockHead(w); }
+  function renderDockTabs() { for (const w of PANEL ? ["window"] : PLACES) dockHead(w); }
   function renderDocks() {
     if (!S.model) return;
     if (PANEL) { dockHead("window"); dockBody("window"); document.title = `${TAB_NAME[PANEL]} · ${S.model.meta.name || S.model.meta.id || "이름 없는 테마"} · T3 Theme Studio`; return; }
-    const bottom = $("#drawer"), side = $("#side");
-    if (!bottom || !side) return;
-    bottom.hidden = !tabsIn("bottom").length;
-    bottom.classList.toggle("closed", !S.drawerOpen);
-    side.hidden = !tabsIn("right").length;
-    if (S.drawerH) $("#dockBody-bottom").style.height = S.drawerH + "px";
-    side.style.width = S.sideW + "px";
-    for (const w of ["bottom", "right"]) { dockHead(w); dockBody(w); }
+    for (const w of PLACES) {
+      const d = $(`#dock-${w}`);
+      if (!d) continue;
+      d.hidden = !tabsIn(w).length;
+      if (w === "bottom") { d.classList.toggle("closed", !S.drawerOpen); if (S.drawerH) $("#dockBody-bottom").style.height = S.drawerH + "px"; }
+      else d.style.width = S.dockW[w] + "px";
+      dockHead(w); dockBody(w);
+    }
   }
-  /** Re-draw a tab's content if it is on screen (the generated CSS and problems follow every edit). */
+  /** Re-draw a tab's content if it is on screen. */
   function refreshTab(t) { if (isShown(t)) dockBody(placeOf(t)); }
   // the code panel (media/code.js, Monaco) is made once and kept: re-creating it would lose the cursor and undo history
   let codeEd = null;
@@ -1913,25 +1978,34 @@
     if (!PANEL) showTab("code");
     if (offset != null) codeEditor().reveal(offset); else codeEditor().focus();
   }
+  function renderProblems(b) {
+    const list = h("div", { class: "problems", role: "list" });
+    const ds = (S.built && S.built.diagnostics) || [];
+    if (!ds.length) list.append(h("div", { class: "problem", role: "listitem" }, ic("circle-check", 16), "문제가 없어요"));
+    for (const x of ds) list.append(h("div", { class: "problem " + x.severity, role: "listitem" }, ic(x.severity === "error" ? "alert-circle" : "alert-triangle", 16), h("span", {}, h("span", { class: "sr-only" }, x.severity === "error" ? "오류: " : "경고: "), x.message),
+      typeof x.start === "number" ? h("button", { type: "button", class: "btn ghost small", onclick: () => openCode(x.start) }, "코드에서 보기") : null));
+    b.append(list);
+  }
+  const TAB_DRAW = {
+    layers: (b) => renderLayers(b), assets: (b) => renderAssets(b), roles: (b) => renderRoles(b), problems: renderProblems,
+    design: (b) => (S.sel ? renderInspector(b) : renderThemePanel(b)),
+  };
   function dockBody(where) {
     const b = $(`#dockBody-${where}`);
     if (!b || !S.model) return;
     const tab = curTab(where);
     b.setAttribute("aria-labelledby", tab ? `tab-dock-${where}-${tab}` : "");
-    if (where === "bottom" && !S.drawerOpen) { b.innerHTML = ""; return; }
-    if (tab === "code" && codeEd && b.firstChild === codeEd.el) return;
-    b.innerHTML = "";
-    if (!tab) return;
-    if (tab === "code") {
-      b.append(codeEditor().el);
-    } else {
-      const list = h("div", { class: "problems", role: "list" });
-      const ds = (S.built && S.built.diagnostics) || [];
-      if (!ds.length) list.append(h("div", { class: "problem", role: "listitem" }, ic("circle-check", 16), "문제가 없어요"));
-      for (const x of ds) list.append(h("div", { class: "problem " + x.severity, role: "listitem" }, ic(x.severity === "error" ? "alert-circle" : "alert-triangle", 16), h("span", {}, h("span", { class: "sr-only" }, x.severity === "error" ? "오류: " : "경고: "), x.message),
-        typeof x.start === "number" ? h("button", { type: "button", class: "btn ghost small", onclick: () => openCode(x.start) }, "코드에서 보기") : null));
-      b.append(list);
-    }
+    if (!tab || (where === "bottom" && !S.drawerOpen)) { b.replaceChildren(); return; }
+    if (tab === "code") { if (b.firstChild !== codeEditor().el || b.childNodes.length !== 1) b.replaceChildren(codeEd.el); return; }
+    // the same tab re-drawn keeps its scroll position
+    const old = b.firstChild;
+    const top = old && old.dataset && old.dataset.tab === tab ? old.scrollTop : 0;
+    keepFocus(() => {
+      const sc = h("div", { class: "scroll", "data-tab": tab });
+      TAB_DRAW[tab](sc);
+      b.replaceChildren(sc);
+      sc.scrollTop = top;
+    });
   }
 
   // ================================================================ keyboard
@@ -1969,44 +2043,51 @@
   document.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", () => { if (viewport) viewport.classList.remove("space"); endPan(); });
 
-  /** Drag a dock's edge: the drawer's top edge sets its height, the right column's left edge its width. */
+  /** Drag a dock's inner edge: the drawer's top edge sets its height, a side panel's edge toward the canvas its width. */
+  const DOCK_W0 = { left: 240, right: 280 };
   function dockGrip(where) {
     const bottom = where === "bottom";
-    const g = h("div", { class: "dock-grip " + where, role: "separator", "aria-orientation": bottom ? "horizontal" : "vertical", "aria-label": bottom ? "아래 패널 높이 조절" : "오른쪽 패널 너비 조절" });
+    const g = h("div", { class: "dock-grip " + where, role: "separator", "aria-orientation": bottom ? "horizontal" : "vertical", "aria-label": `${PLACE_NAME[where]} ${bottom ? "높이" : "너비"} 조절` });
     g.addEventListener("pointerdown", (e) => {
       if (bottom && !S.drawerOpen) return;
       e.preventDefault();
       g.setPointerCapture(e.pointerId);
-      const el = bottom ? $("#dockBody-bottom") : $("#side"), p0 = bottom ? e.clientY : e.clientX;
+      const el = bottom ? $("#dockBody-bottom") : $(`#dock-${where}`), p0 = bottom ? e.clientY : e.clientX;
       const r = el.getBoundingClientRect(), s0 = bottom ? r.height : r.width;
       const move = (ev) => {
-        if (bottom) { S.drawerH = Math.round(Math.max(100, Math.min(window.innerHeight - 220, s0 + p0 - ev.clientY))); el.style.height = S.drawerH + "px"; }
-        else { S.sideW = Math.round(Math.max(240, Math.min(window.innerWidth - 760, s0 + p0 - ev.clientX))); el.style.width = S.sideW + "px"; }
+        if (bottom) { S.drawerH = Math.round(Math.max(100, Math.min(window.innerHeight - 220, s0 + p0 - ev.clientY))); el.style.height = S.drawerH + "px"; return; }
+        const d = where === "left" ? ev.clientX - p0 : p0 - ev.clientX;
+        S.dockW[where] = Math.round(Math.max(200, Math.min(Math.max(200, window.innerWidth - 520), s0 + d)));
+        el.style.width = S.dockW[where] + "px";
       };
       const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); persist(); };
       g.addEventListener("pointermove", move);
       g.addEventListener("pointerup", up);
     });
-    g.addEventListener("dblclick", () => { if (bottom) { S.drawerH = 0; $("#dockBody-bottom").style.height = ""; } else { S.sideW = 420; $("#side").style.width = "420px"; } persist(); });
+    g.addEventListener("dblclick", () => {
+      if (bottom) { S.drawerH = 0; $("#dockBody-bottom").style.height = ""; }
+      else { S.dockW[where] = DOCK_W0[where]; $(`#dock-${where}`).style.width = DOCK_W0[where] + "px"; }
+      persist();
+    });
     return g;
   }
 
   // ================================================================ boot
-  function renderAll() { if (PANEL) { renderDocks(); return; } renderTop(); renderLeft(); renderRight(); renderDocks(); renderToolbar(); drawOverlays(); }
+  function renderAll() { if (PANEL) { renderDocks(); return; } renderTop(); renderDocks(); renderToolbar(); drawOverlays(); }
   document.body.innerHTML = "";
-  const dockTabsEl = (where) => h("div", { class: "tabs", id: `dockTabs-${where}` });
+  const dockTabsEl = (where) => h("div", { class: "dock-head", id: `dockTabs-${where}` });
   const dockBodyEl = (where) => h("div", { class: "body", id: `dockBody-${where}`, role: "tabpanel" });
+  const dockEl = (where, tag) => h(tag, { class: `dock dock-${where} ` + (where === "bottom" ? "drawer" + (S.drawerOpen ? "" : " closed") : "panel " + where), id: `dock-${where}`, "aria-label": PLACE_NAME[where], hidden: true },
+    dockGrip(where), dockTabsEl(where), dockBodyEl(where));
   document.body.append(
     PANEL ? h("div", { class: "panel-app dock", id: "dock-window" }, dockTabsEl("window"), dockBodyEl("window")) :
     h("div", { class: "app" },
       h("header", { class: "top", id: "top" }),
-      h("nav", { class: "panel left", id: "left", "aria-label": "레이어와 에셋" }),
+      dockEl("left", "nav"),
       h("main", { class: "center" },
-        h("div", { class: "center-row" },
-          h("div", { id: "canvasHost", style: { flex: "1", minWidth: "0", minHeight: "0", display: "flex", flexDirection: "column" } }),
-          h("section", { class: "side dock", id: "side", "aria-label": "오른쪽 패널", hidden: true }, dockGrip("right"), dockTabsEl("right"), dockBodyEl("right"))),
-        h("section", { class: "drawer dock" + (S.drawerOpen ? "" : " closed"), id: "drawer", "aria-label": "아래 패널" }, dockGrip("bottom"), dockTabsEl("bottom"), dockBodyEl("bottom"))),
-      h("aside", { class: "panel right", id: "right", "aria-label": "속성" })),
+        h("div", { id: "canvasHost", style: { flex: "1", minWidth: "0", minHeight: "0", display: "flex", flexDirection: "column" } }),
+        dockEl("bottom", "section")),
+      dockEl("right", "aside")),
     h("datalist", { id: "cssprops" }, ...["transform", "transition", "filter", "outline", "text-shadow", "cursor", "animation", "margin", "gap", "text-transform", "font-style", "text-decoration", "mix-blend-mode", "clip-path", "background-blend-mode", "border-bottom", "border-left", "max-width", "min-height"].map((p) => h("option", { value: p }))),
     tipEl, toastsEl, liveEl);
   window.addEventListener("beforeunload", () => { flush(); if (codeEd) codeEd.flush(); });

@@ -32,7 +32,11 @@ button { cursor: default; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ic { flex: none; display: block; }
 
-.app { display: grid; grid-template-columns: 240px minmax(0, 1fr) 280px; grid-template-rows: 40px minmax(0, 1fr); height: 100%; }
+/* side panels size themselves (their width is set inline, they hide when no tab is left in them) */
+.app { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 40px minmax(0, 1fr); height: 100%; }
+.app > .dock-left { grid-column: 1; grid-row: 2; }
+.app > .center { grid-column: 2; grid-row: 2; }
+.app > .dock-right { grid-column: 3; grid-row: 2; }
 
 /* ---------------------------------------------------------------- top bar */
 .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
@@ -72,7 +76,7 @@ button { cursor: default; }
 .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 
 /* ---------------------------------------------------------------- panels */
-.panel { background: var(--panel); min-height: 0; display: flex; flex-direction: column; }
+.panel { background: var(--panel); min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; }
 .panel.left { border-right: 1px solid var(--line); }
 .panel.right { border-left: 1px solid var(--line); }
 .tabs { display: flex; gap: 2px; padding: 8px 8px 6px; border-bottom: 1px solid var(--line); flex: none; }
@@ -278,36 +282,36 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .bgbox.over { box-shadow: inset 0 0 0 2px var(--blue); }
 .empty { padding: 20px 16px; color: var(--text-3); text-align: center; line-height: 1.6; }
 
-/* drawer */
-.drawer { flex: none; background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
-.drawer .tabs { border-bottom: 0; padding: 4px 8px; align-items: center; }
-.drawer .body { height: 180px; display: flex; min-height: 0; border-top: 1px solid var(--line); }
-.drawer.closed .body { display: none; }
-.drawer { position: relative; }
+/* docks: the left and right panels, the drawer under the canvas and a tab's own window share one head and body */
 .dock[hidden] { display: none !important; }
-.dock .tabs { gap: 2px; }
+.dock-head { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px 0 6px; border-bottom: 1px solid var(--line); flex: none; min-width: 0; }
+.dock-head > .tabs { flex: 1; min-width: 0; padding: 0; border: 0; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.dock-head > .tabs::-webkit-scrollbar { display: none; }
+.dock-head .tab { flex: none; }
 .dock .tab[draggable="true"] { cursor: grab; }
+.dock > .body { flex: 1; display: flex; min-height: 0; min-width: 0; }
+.dock > .body > .scroll { min-width: 0; }
+.drawer { flex: none; position: relative; background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+.drawer > .body { flex: none; height: 180px; }
+.drawer.closed > .body { display: none; }
+.drawer.closed > .dock-head { border-bottom: 0; }
 .dock-grip { position: absolute; z-index: 5; }
 .dock-grip.bottom { left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; }
+.dock-grip.left { top: 0; bottom: 0; right: -3px; width: 6px; cursor: ew-resize; }
 .dock-grip.right { top: 0; bottom: 0; left: -3px; width: 6px; cursor: ew-resize; }
 .drawer.closed .dock-grip { display: none; }
 .dock-grip:hover, .dock-grip:active { background: var(--blue); opacity: .6; }
-/* right of the canvas */
-.center-row { flex: 1; min-height: 0; display: flex; }
-.side { flex: none; position: relative; width: 420px; min-width: 240px; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
-.side .tabs { border-bottom: 0; padding: 4px 8px; align-items: center; }
-.side .body { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line); }
 /* a tab in a window of its own */
 .panel-window, .panel-window body { height: 100%; }
 .panel-app { height: 100%; display: flex; flex-direction: column; background: var(--panel); }
-.panel-app .tabs { border-bottom: 0; padding: 4px 8px; align-items: center; gap: 4px; }
-.panel-app .body { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line); }
+/* the preview a layers or design window reads (parents, layout), laid out off screen */
+.shadow-preview { position: fixed; left: -20000px; top: 0; width: 1100px; height: 720px; overflow: hidden; visibility: hidden; pointer-events: none; }
 /* drop targets while a tab is dragged */
 .dock-drop { position: fixed; inset: 0; z-index: 9000; background: rgba(0, 0, 0, .3); }
 .dz { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed rgba(76, 125, 243, .8); border-radius: 8px; background: rgba(30, 38, 58, .92); color: var(--text-2); font-weight: 600; }
 .dz.over { background: rgba(44, 78, 160, .95); border-style: solid; color: #fff; }
 .dz * { pointer-events: none; }
-.dock .fld.jump { flex: 0 1 200px; min-width: 120px; height: 24px; margin-right: 4px; }
+.dock .fld.jump { flex: 0 1 200px; min-width: 96px; height: 24px; margin-right: 2px; }
 .code-editor { flex: 1; min-width: 0; min-height: 0; position: relative; background: #1e1e1e; }
 .code-msg { padding: 10px 12px; color: var(--text-2); font: 12px var(--mono); }
 .code-msg.err { color: #ff8f7a; }
@@ -335,7 +339,6 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
   .toast, .role.flash { animation: none; }
 }
 @media (max-width: 900px) {
-  .app { grid-template-columns: 200px minmax(0, 1fr) 260px; }
   .doc span { display: none; }
   .status { min-width: 0; }
   .status span { display: none; }
