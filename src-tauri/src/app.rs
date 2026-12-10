@@ -125,10 +125,11 @@ fn panel_window(app: &AppHandle, origin: &str, url: &tauri::Url, features: NewWi
             }
             NewWindowResponse::Deny
         });
-    // always built hidden, then placed and shown: built visible, the window came up empty (no webview attached)
-    b = b.visible(false);
+    // built hidden and unfocused, placed, then shown. This runs inside WebView2's NewWindowRequested: a window
+    // that takes focus while it's being made comes up empty (its webview never attaches), so focus comes later
+    b = b.visible(false).focused(false);
     if no_focus {
-        b = b.focused(false).skip_taskbar(true);
+        b = b.skip_taskbar(true);
     }
     let w = b.build().ok()?;
     if no_focus {
@@ -138,7 +139,11 @@ fn panel_window(app: &AppHandle, origin: &str, url: &tauri::Url, features: NewWi
     }
     let _ = w.show();
     if !no_focus {
-        let _ = w.set_focus();
+        let wf = w.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let _ = wf.set_focus();
+        });
     }
     tune_webview(&w);
     // the close button lets the page hand its tab back to the designer first (it then closes itself);
