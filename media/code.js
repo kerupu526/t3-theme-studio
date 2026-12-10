@@ -1,5 +1,5 @@
 // Code panel: the whole .t3theme.css in Monaco (VS Code's editor), loaded the first time the panel opens.
-// window.T3Code({ vsBase, data, text, onChange(text) → Promise }) → { el, setText, setDiagnostics, focus }
+// window.T3Code({ vsBase, data, text, onChange(text) → Promise, onHistory("undo"|"redo") }) → { el, setText, setDiagnostics, focus }
 (function () {
   "use strict";
   let loading = null;
@@ -125,12 +125,22 @@
 
     function send() {
       clearTimeout(timer); timer = null;
-      if (!model) return;
+      if (!model) return Promise.resolve();
       const t = model.getValue();
-      if (t === text) return;
+      if (t === text) return Promise.resolve();
       text = t;
       inflight++;
-      Promise.resolve(o.onChange(t)).catch(() => {}).finally(() => { inflight--; });
+      return Promise.resolve(o.onChange(t)).catch(() => {}).finally(() => { inflight--; });
+    }
+
+    /**
+     * Undo/redo go to the app's one history (the same one the designer uses) instead of Monaco's own stack:
+     * two separate histories made Ctrl+Z outside the editor "undo" the editor's undo, and say there was
+     * nothing left when the app's history was empty. Pending typing is sent first so it lands in that history.
+     */
+    function history(kind) {
+      if (!o.onHistory) { editor.trigger("keyboard", kind, null); return; }
+      send().then(() => o.onHistory(kind));
     }
 
     /** Replace only the changed middle so the cursor and undo history survive. */
@@ -179,6 +189,9 @@
       });
       model.onDidChangeContent(() => { if (applying) return; clearTimeout(timer); timer = setTimeout(send, 200); });
       editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyS, send);
+      editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyZ, () => history("undo"));
+      editor.addCommand(m.KeyMod.CtrlCmd | m.KeyMod.Shift | m.KeyCode.KeyZ, () => history("redo"));
+      editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyY, () => history("redo"));
       paintDiags();
       return editor;
     }).catch((e) => { msg.textContent = e.message || "코드 에디터를 불러오지 못했어요"; msg.classList.add("err"); });

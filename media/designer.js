@@ -1504,7 +1504,35 @@
         numField("W", num(getProp("width")), (v, c) => setProp("width", px(v), c), { tip: "너비", step: 1, min: 0, placeholder: "자동" }),
         numField("H", num(getProp("height")), (v, c) => setProp("height", px(v), c), { tip: "높이", step: 1, min: 0, placeholder: "자동" }),
         single ? numField("", num(pad), (v, c) => setProp("padding", px(v), c), { icon: "box-padding", tip: "안쪽 여백", unit: "px", step: 1, min: 0, placeholder: "기본", cls: "span2" })
-          : textField("", pad, (v, c) => setProp("padding", /^[\d.\s]+$/.test(v) ? v.trim().split(/\s+/).map(px).join(" ") : v, c), { cls: "span2", icon: "box-padding", aria: "안쪽 여백 (예: 8 12)" }))));
+          : textField("", pad, (v, c) => setProp("padding", /^[\d.\s]+$/.test(v) ? v.trim().split(/\s+/).map(px).join(" ") : v, c), { cls: "span2", icon: "box-padding", aria: "안쪽 여백 (예: 8 12)" })),
+      alignRow()));
+
+    /**
+     * Where the element sits inside its parent. Done with auto margins: they work for block, flex and grid
+     * children alike (horizontally; vertically only in flex/grid parents with spare height, so that row shows only then).
+     * An element that fills its parent has no room to move, so this matters once it is narrower (W/H).
+     */
+    function alignRow() {
+      const el = selElements()[0];
+      const parent = el && el.parentElement && fdoc.defaultView.getComputedStyle(el.parentElement).display;
+      // vertical auto margins only move it in a flex/grid parent that has room above/below it
+      const room = el && el.parentElement ? el.parentElement.clientHeight - el.getBoundingClientRect().height : 0;
+      const flexy = /flex|grid/.test(parent || "") && room > 2;
+      const pick = (a, b) => { const x = getProp(a) === "auto", y = getProp(b) === "auto"; return x && y ? "center" : x ? "end" : y ? "start" : ""; };
+      const put = (a, b, v) => {
+        setProp(a, v === "end" || v === "center" ? "auto" : v === "start" ? "0px" : "", false);
+        setProp(b, v === "start" || v === "center" ? "auto" : v === "end" ? "0px" : "", true);
+        renderRight();
+      };
+      const hz = pick("margin-left", "margin-right"), vt = pick("margin-top", "margin-bottom");
+      const row = (label, cur, opts, a, b) => h("div", { class: "row align-row" },
+        h("span", { class: "muted", style: { minWidth: "28px" } }, label),
+        radios(label + " 정렬", opts, cur, (v) => put(a, b, v), { iconOnly: true }),
+        cur ? iconBtn("x", label + " 정렬 지우기", () => put(a, b, ""), { size: 14 }) : null);
+      return h("div", { class: "span2" },
+        row("가로", hz, [["start", "왼쪽", "align-el-left"], ["center", "가운데", "align-el-center"], ["end", "오른쪽", "align-el-right"]], "margin-left", "margin-right"),
+        flexy || vt ? row("세로", vt, [["start", "위", "align-el-top"], ["center", "가운데", "align-el-middle"], ["end", "아래", "align-el-bottom"]], "margin-top", "margin-bottom") : null);
+    }
 
     // fill
     b.append(fillSection("채우기", () => getProp("background"), (v, c) => setProp("background", v, c)));
@@ -1566,8 +1594,9 @@
     b.append(fx);
 
     // advanced
-    const KNOWN = new Set(["background", "border", "border-radius", "padding", "width", "height", "color", "font-family", "font-size", "font-weight", "letter-spacing", "line-height", "box-shadow", "backdrop-filter", "opacity", "display"]);
-    const other = ((cur && cur.props) || []).filter(([p]) => !KNOWN.has(p));
+    const KNOWN = new Set(["background", "border", "border-radius", "padding", "width", "height", "color", "font-family", "font-size", "font-weight", "letter-spacing", "line-height", "box-shadow", "backdrop-filter", "opacity", "display", "margin-left", "margin-right", "margin-top", "margin-bottom"]);
+    // margins show here unless they are the auto/0px values the alignment buttons set
+    const other = ((cur && cur.props) || []).filter(([p, v]) => !KNOWN.has(p) || (/^margin-/.test(p) && !/^(auto|0px)$/.test(v)));
     const adv = h("section", { class: "sec", "aria-label": "기타 CSS 속성" },
       h("div", { class: "sec-h" }, h("h3", {}, h("button", { type: "button", "aria-expanded": String(S.advOpen), "aria-controls": "adv-body", "data-fk": "adv-toggle", onclick: () => { S.advOpen = !S.advOpen; persist(); renderRight(); } },
         ic(S.advOpen ? "chevron-down" : "chevron-right", 12), "기타 CSS 속성", other.length ? h("span", { class: "muted" }, ` ${other.length}`) : null))));
@@ -1608,7 +1637,7 @@
   let codeEd = null;
   function codeEditor() {
     if (!codeEd) {
-      codeEd = window.T3Code({ vsBase: S.assetBase + "monaco/vs", data: DATA, text: S.text, onChange: (text) => request({ type: "text", text }) });
+      codeEd = window.T3Code({ vsBase: S.assetBase + "monaco/vs", data: DATA, text: S.text, onChange: (text) => request({ type: "text", text }), onHistory: (kind) => { flush(); bridge.send({ type: kind }); } });
       if (S.built) codeEd.setDiagnostics(S.built.diagnostics);
     }
     return codeEd;

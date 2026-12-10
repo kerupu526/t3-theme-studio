@@ -347,3 +347,4 @@ button.crumb:hover { background: var(--panel-hi); color: var(--text); }
 .crumb.here { color: var(--text-2); }
 .linkbtn { display: block; margin: 6px 12px 10px; padding: 4px 0; border: 0; background: transparent; color: var(--blue-hi); font-size: 11px; }
 .linkbtn:hover { text-decoration: underline; }
+.align-row { gap: 6px; align-items: center; margin-top: 6px; }
