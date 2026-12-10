@@ -347,4 +347,12 @@ button.crumb:hover { background: var(--panel-hi); color: var(--text); }
 .crumb.here { color: var(--text-2); }
 .linkbtn { display: block; margin: 6px 12px 10px; padding: 4px 0; border: 0; background: transparent; color: var(--blue-hi); font-size: 11px; }
 .linkbtn:hover { text-decoration: underline; }
-.align-row { gap: 6px; align-items: center; margin-top: 6px; }
+.align-box { margin-top: 8px; }
+.align-box .row.align-row { gap: 8px; margin-top: 8px; }
+.align-box .row.align-row:first-child { margin-top: 0; }
+.align-row .lbl { flex: none; width: 28px; }
+.align-row .seg { flex: 1; min-width: 0; }
+.align-row .clr { flex: none; width: 24px; display: flex; justify-content: center; }
+.seg button:disabled { opacity: .35; cursor: default; }
+.seg button:disabled:hover { color: var(--text-3); }
+.align-box .hint { margin: 6px 0 0; }
