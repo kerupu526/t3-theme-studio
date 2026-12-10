@@ -29,6 +29,13 @@ T3 Code의 테마를 Figma처럼 화면을 보면서 고치는 Windows 앱입니
 - Microsoft Edge WebView2 런타임 (Windows 11과 최신 Windows 10에는 이미 들어 있습니다. 없으면 설치 파일이 받아 줍니다.)
 - **T3 Code** (만든 테마를 실제로 적용하려면 필요합니다. 설치돼 있지 않아도 앱은 열리며, 미리보기는 모의 화면으로 보입니다.)
 
+### macOS·Linux (시험판)
+
+1.0.3부터 같은 Release에 macOS와 Linux용 파일도 함께 올립니다. 아직 Windows만큼 확인하지 못한 시험판이라, 이상한 점이 있으면 [이슈](https://github.com/kerupu526/t3-theme-studio/issues)로 알려 주세요.
+
+- **macOS (Apple silicon)**: `T3-Theme-Studio-<버전>-macos-arm64.dmg`를 열고 앱을 **응용 프로그램** 폴더로 끌어다 놓습니다. 코드 서명이 없어서 "손상되었기 때문에 열 수 없습니다"라고 나오면, 터미널에서 `xattr -cr "/Applications/T3 Theme Studio.app"`를 실행한 뒤 다시 엽니다. Intel Mac용 파일은 아직 없습니다.
+- **Linux (x86_64)**: `T3-Theme-Studio-<버전>-linux-x86_64.AppImage`를 받아 `chmod +x`로 실행 권한을 준 뒤 실행합니다. Debian·Ubuntu 계열은 `.deb` 파일로 설치해도 됩니다.
+
 ## 처음 5분
 
 ### 1. 새 테마 만들기
