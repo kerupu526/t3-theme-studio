@@ -662,12 +662,69 @@
       if (!b || i) return;
       b.d.append(h("span", { class: "tag" }, `${LABEL[S.sel] || S.sel}${els.length > 1 ? `  ${els.length}개` : ""}`),
         h("span", { class: "dims" }, `${Math.round(b.r.width)} × ${Math.round(b.r.height)}`),
-        ...["tl", "tr", "bl", "br"].map((c) => h("i", { class: "h " + c })));
+        ...["t", "r", "b", "l"].map((c) => h("i", { class: "edge " + c, onpointerdown: (e) => startResize(e, c, el) })),
+        ...["tl", "tr", "bl", "br"].map((c) => h("i", { class: "h " + c, onpointerdown: (e) => startResize(e, c, el) })));
     });
     if (hoverEl && hoverSel !== S.sel && !dropEl && S.tool === "move") {
       const b = box(hoverEl, "hover");
       if (b) b.d.append(h("span", { class: "tag" }, LABEL[hoverSel] || hoverSel));
     }
+  }
+  /**
+   * Drag a selection handle to set width/height on the selected rule (like Figma). The size is in CSS px of the
+   * preview, so the mouse delta is divided by the zoom. Shift on a corner keeps the aspect ratio. A full-window
+   * shield holds the pointer while dragging: the overlay boxes are redrawn on every change, and the preview
+   * iframe would otherwise swallow the moves.
+   */
+  function startResize(e, dir, el) {
+    if (e.button !== 0 || !S.sel) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = el.getBoundingClientRect();
+    const cs = fdoc.defaultView.getComputedStyle(el);
+    const n = (p) => parseFloat(cs[p]) || 0;
+    // width/height apply to the content box unless box-sizing is border-box
+    const extraW = cs.boxSizing === "border-box" ? 0 : n("paddingLeft") + n("paddingRight") + n("borderLeftWidth") + n("borderRightWidth");
+    const extraH = cs.boxSizing === "border-box" ? 0 : n("paddingTop") + n("paddingBottom") + n("borderTopWidth") + n("borderBottomWidth");
+    const sx = e.clientX, sy = e.clientY, w0 = r.width, h0 = r.height;
+    const doW = /[lr]/.test(dir), doH = /[tb]/.test(dir);
+    const before = { width: getProp("width"), height: getProp("height") };
+    const cursor = getComputedStyle(e.currentTarget).cursor;
+    const shield = h("div", { style: { position: "fixed", inset: "0", zIndex: "9999", cursor } });
+    document.body.append(shield);
+    shield.setPointerCapture(e.pointerId);
+    let last = null;
+    const move = (ev) => {
+      let dx = (ev.clientX - sx) / cam.k, dy = (ev.clientY - sy) / cam.k;
+      if (dir.includes("l")) dx = -dx;
+      if (dir.includes("t")) dy = -dy;
+      let w = Math.max(1, Math.round(w0 + dx)), hh = Math.max(1, Math.round(h0 + dy));
+      if (ev.shiftKey && doW && doH && w0 > 0 && h0 > 0) {
+        const s = Math.max(w / w0, hh / h0);
+        w = Math.max(1, Math.round(w0 * s)); hh = Math.max(1, Math.round(h0 * s));
+      }
+      const next = [doW ? w : null, doH ? hh : null];
+      if (last && next[0] === last[0] && next[1] === last[1]) return;
+      last = next;
+      if (doW) setPropOn(S.sel, S.selMode, "width", Math.max(0, w - extraW) + "px", false);
+      if (doH) setPropOn(S.sel, S.selMode, "height", Math.max(0, hh - extraH) + "px", false);
+    };
+    const end = (ev, cancel) => {
+      shield.remove();
+      window.removeEventListener("keydown", onEsc, true);
+      if (fdoc) fdoc.removeEventListener("keydown", onEsc, true);
+      if (cancel) {
+        setPropOn(S.sel, S.selMode, "width", before.width, false);
+        setPropOn(S.sel, S.selMode, "height", before.height, true);
+      } else if (last) changed(true);
+      renderRight();
+    };
+    const onEsc = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); end(ev, true); } };
+    shield.addEventListener("pointermove", move);
+    shield.addEventListener("pointerup", (ev) => end(ev, false));
+    shield.addEventListener("lostpointercapture", () => { if (shield.isConnected) end(null, false); });
+    // Esc cancels; focus may be in the preview iframe, so listen there too
+    window.addEventListener("keydown", onEsc, true);
+    fdoc.addEventListener("keydown", onEsc, true);
   }
   function beam() {
     if (!overlays || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
