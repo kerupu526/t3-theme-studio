@@ -131,15 +131,15 @@ Icon: `media/icon.svg` (and `icon-small.svg` for 32px and below) is the source. 
 - The terminal text, file tree, and diff internals can't be changed with CSS; use color roles for those.
 
 ## Release
-Releases go to the home server and to GitHub Releases. One command does it all (no GitHub Actions):
+Releases live on GitHub Releases and on the home server. This PC only pushes a tag; GitHub Actions and the home server do the building and uploading.
 ```
 npm run release
 ```
-1. Runs the tests and builds the installer and the portable exe.
-2. Copies the installer over SSH to `homesrv:~/t3-theme-studio/releases/` (`latest.yml` last). The portable exe goes to GitHub only (the home server upload is slow).
-3. Keeps the newest 3 versions on the server and deletes older ones (the disk is small).
-4. Attaches the same files to the GitHub Release `v<version>` with `gh`, creating it if needed; an existing release just gets its files overwritten.
+1. Runs the tests and pushes `main` and the `v<version>` tag.
+2. GitHub Actions (`.github/workflows/release.yml`) tests and builds the installer and the portable exe on Windows and publishes the GitHub Release `v<version>`. The script follows the run until it finishes.
+3. Every 5 minutes the home server checks for a new release and downloads the installer and `latest.yml` (`tools/homesrv-pull.sh`, cron). The portable exe stays on GitHub only.
+4. The home server keeps the newest 3 versions (the disk is small).
 
-Bump `version` in `package.json` first. Options: `--no-build` (upload what's already in `dist/`), `--no-home` (GitHub only), `--no-github` (home server only), e.g. `npm run release -- --no-build --no-home`.
+Bump `version` in `package.json` and commit first (Semantic Versioning). Options: `--no-test` (skip the local tests), `--no-watch` (don't wait for Actions). **Run workflow** in the Actions tab builds without publishing.
 
 The files are served at **http://mirror.example:3300/** (Tailscale only) by a Caddy container: `~/t3-theme-studio/compose.yml` on the server (`docker compose up -d` in that folder). Builds already carry the update address (`build.publish` in `package.json`), so an in-app updater can be added later without changing the server.
