@@ -217,7 +217,7 @@
 
   // ---------------------------------------------------------------- tooltip (delay, skip-delay, Esc)
   const tipEl = h("div", { class: "tip", role: "tooltip", hidden: true });
-  let tipTimer = null, tipTarget = null, tipLast = 0;
+  let tipTimer = null, tipTarget = null, tipLast = 0, tipWatch = null;
   function showTip(t) {
     if (!t.isConnected) return;
     tipTarget = t;
@@ -229,8 +229,11 @@
     if (top + th > innerHeight - 4) top = r.top - th - 6;
     tipEl.style.left = clamp(r.left + r.width / 2 - tw / 2, 4, innerWidth - tw - 4) + "px";
     tipEl.style.top = top + "px";
+    // backstop: a tooltip whose button is gone, or no longer under the pointer or focused, closes itself
+    clearInterval(tipWatch);
+    tipWatch = setInterval(() => { if (!t.isConnected || (!t.matches(":hover") && document.activeElement !== t)) hideTip(); }, 250);
   }
-  function hideTip() { clearTimeout(tipTimer); if (!tipEl.hidden) tipLast = Date.now(); tipEl.hidden = true; tipTarget = null; }
+  function hideTip() { clearTimeout(tipTimer); clearInterval(tipWatch); if (!tipEl.hidden) tipLast = Date.now(); tipEl.hidden = true; tipTarget = null; }
   document.addEventListener("pointerover", (e) => {
     const t = e.target.closest && e.target.closest("[data-tip]");
     if (t === tipTarget) return;

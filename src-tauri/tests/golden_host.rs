@@ -218,7 +218,7 @@ fn assets_and_background() {
 #[tokio::test]
 async fn cli_missing() {
     let e = host::run_cli(&["theme", "show"], Some(Path::new("Z:\\no\\such\\t3.exe"))).await.unwrap_err();
-    assert!(e.starts_with("t3 CLI를 찾지 못했습니다") && e.contains(r"Z:\no\such\t3.exe"), "{e}");
+    assert!(e.starts_with("지정한 t3 CLI 파일이 없습니다") && e.contains(r"Z:\no\such\t3.exe"), "{e}");
     assert!(host::active_theme(Some(Path::new("Z:\\no\\such\\t3.exe"))).await.is_none());
 }
 

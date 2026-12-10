@@ -405,6 +405,8 @@ const CLI_MISSING: &str = "t3 CLI를 찾지 못했습니다 (~/.t3/bin/t3.cmd). 
 /// the user (it goes into a toast as it is): the CLI's own error line (its first output line mentioning
 /// "Error"/"error", else all output) after a Korean lead-in, or what went wrong starting it.
 pub async fn run_cli(args: &[&str], cli: Option<&Path>) -> Result<String, String> {
+    // a path given with --cli (tests, the trial copy) is not T3 Code's own: say that rather than "run T3 Code"
+    let given = cli.is_some();
     let cli = match cli {
         Some(p) => p.to_path_buf(),
         None => default_cli().ok_or_else(|| CLI_MISSING.to_string())?,
@@ -428,7 +430,9 @@ pub async fn run_cli(args: &[&str], cli: Option<&Path>) -> Result<String, String
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     let child = cmd.spawn().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
+        if e.kind() == std::io::ErrorKind::NotFound && given {
+            format!("지정한 t3 CLI 파일이 없습니다 ({s}). 실행할 때 준 --cli 경로를 확인해 주세요.")
+        } else if e.kind() == std::io::ErrorKind::NotFound {
             format!("t3 CLI를 찾지 못했습니다 ({s}). T3 Code를 한 번 실행해 주세요.")
         } else {
             format!("t3 CLI를 실행하지 못했습니다: {e}")
