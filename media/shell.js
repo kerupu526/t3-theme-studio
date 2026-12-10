@@ -79,11 +79,12 @@
   const homeTab = h("div", { class: "ftab home", role: "tab", id: "tab-home", "aria-controls": "view-home", tabindex: "0", title: "홈 (Ctrl+1)",
     onclick: () => select("home") }, ic("home", 15), h("span", {}, "홈"));
   tablist.append(homeTab);
-  const strip = h("header", { class: "strip" },
-    Object.assign(h("div", { class: "logo", "aria-hidden": "true" }), { innerHTML: CFG.logoSvg || "" }),
+  // WebView2 drags the window by CSS (app-region); WebKit (macOS, Linux) needs Tauri's drag-region attribute
+  const strip = h("header", { class: "strip", "data-tauri-drag-region": "" },
+    Object.assign(h("div", { class: "logo", "aria-hidden": "true", "data-tauri-drag-region": "" }), { innerHTML: CFG.logoSvg || "" }),
     tablist,
     h("button", { type: "button", class: "newtab", title: "새 테마 (Ctrl+N)", "aria-label": "새 테마", onclick: () => newThemeDialog() }, ic("plus", 16)),
-    h("div", { class: "drag" }));
+    h("div", { class: "drag", "data-tauri-drag-region": "" }));
   // desktop app (Tauri, no system title bar): our own window buttons. #win-max is also where Windows 11
   // shows its snap layouts (tauri-plugin-snap-layout puts a native hit-test area over it).
   const TW = CFG.shell && CFG.shell !== "mac" && window.__TAURI__ && window.__TAURI__.window;

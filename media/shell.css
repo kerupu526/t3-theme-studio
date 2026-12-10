@@ -50,7 +50,7 @@ button { cursor: default; }
 #win-close:hover { background: #c42b1c; color: #fff; }
 .shell-mac .strip { padding-left: 80px; }
 .strip .logo { width: 28px; height: 40px; display: grid; place-items: center; flex: none; margin-right: 4px; }
-.strip .logo svg { width: 20px; height: 20px; display: block; }
+.strip .logo svg { width: 20px; height: 20px; display: block; pointer-events: none; }
 .tablist { display: flex; align-items: flex-end; gap: 2px; min-width: 0; flex: 0 1 auto; overflow: hidden; height: 100%; }
 .ftab { position: relative; height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 6px 0 10px; border-radius: 8px 8px 0 0;
   color: var(--text-3); min-width: 0; flex: 0 1 200px; max-width: 220px; outline-offset: -2px; }
