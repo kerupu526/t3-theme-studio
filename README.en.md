@@ -136,7 +136,7 @@ Releases go to the home server and to GitHub Releases. One command does it all (
 npm run release
 ```
 1. Runs the tests and builds the installer and the portable exe.
-2. Copies them over SSH to `homesrv:~/t3-theme-studio/releases/` (`latest.yml` last).
+2. Copies the installer over SSH to `homesrv:~/t3-theme-studio/releases/` (`latest.yml` last). The portable exe goes to GitHub only (the home server upload is slow).
 3. Keeps the newest 3 versions on the server and deletes older ones (the disk is small).
 4. Attaches the same files to the GitHub Release `v<version>` with `gh`, creating it if needed; an existing release just gets its files overwritten.
 

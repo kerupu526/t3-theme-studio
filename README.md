@@ -137,7 +137,7 @@ npm run dist
 npm run release
 ```
 1. 테스트를 돌리고, 설치형 exe와 portable exe를 빌드해요.
-2. SSH로 `homesrv:~/t3-theme-studio/releases/`에 복사해요(`latest.yml`은 맨 마지막에).
+2. SSH로 `homesrv:~/t3-theme-studio/releases/`에 설치형 exe를 복사해요(`latest.yml`은 맨 마지막에). portable exe는 GitHub에만 올려요(홈서버 업로드가 느려서요).
 3. 서버에는 최신 3개 버전만 남기고 오래된 건 지워요(서버 디스크가 작아서요).
 4. 같은 파일을 `gh`로 GitHub Release `v<버전>`에 올려요. Release가 없으면 만들고, 이미 있으면 파일만 덮어써요.
 

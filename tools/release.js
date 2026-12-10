@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Builds a release, uploads it to the home server's release folder (served by Docker/Caddy over Tailscale),
-// then attaches the same files to the GitHub Release v<version> with gh (no Actions).
+// Builds a release, uploads the installer to the home server's release folder (served by Docker/Caddy over
+// Tailscale), then attaches all files (installer + portable exe) to the GitHub Release v<version> with gh (no Actions).
 //
 //   npm run release                      test, build the exes, upload to the home server, then GitHub
 //   npm run release -- --no-build        upload what is already in dist/ for the current version
@@ -42,13 +42,15 @@ const latest = fs.readFileSync(path.join(root, dist, "latest.yml"), "utf8");
 if (!latest.includes(`version: ${version}`)) { console.error(`dist/latest.yml이 ${version} 버전이 아니에요. 다시 빌드하세요.`); process.exit(1); }
 
 const files = [...want.map(([d, f]) => `${d}/${f}`), `${dist}/latest.yml`];
+// the home server gets the installer only (its uplink is slow); the portable exe goes to GitHub only
+const homeFiles = want.filter(([, f]) => !/-portable\.exe$/.test(f)).map(([d, f]) => `${d}/${f}`);
 if (!process.argv.includes("--no-home")) uploadHome();
 if (!process.argv.includes("--no-github")) uploadGitHub();
 
 function uploadHome() {
 console.log(`\n${HOST}:~/${DIR} 에 ${version} 올리는 중…`);
 run("ssh", [HOST, `mkdir -p ~/${DIR}`]);
-run("scp", [...want.map(([d, f]) => `${d}/${f}`), `${HOST}:${DIR}/`]);
+run("scp", [...homeFiles, `${HOST}:${DIR}/`]);
 run("scp", [`${dist}/latest.yml`, `${HOST}:${DIR}/latest.yml`]);
 
 // keep the newest KEEP versions (by semver in the file names); latest.yml and other files stay
