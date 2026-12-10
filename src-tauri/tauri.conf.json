@@ -23,7 +23,10 @@
         "installMode": "currentUser",
         "displayLanguageSelector": false,
         "languages": ["Korean", "English"],
-        "installerHooks": "installer-hooks.nsh"
+        "installerHooks": "installer-hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp"
       }
     }
   }
