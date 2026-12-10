@@ -2,149 +2,250 @@
 
 [한국어](README.md) · **English**
 
-A Figma-style desktop app for T3 Code themes. Every edit shows up in the T3 Code app right away.
-It also has a built-in code editor (Monaco, the editor inside VS Code), so code edits go live too.
+A Windows desktop app for editing T3 Code themes visually, like Figma. Your edits appear in T3 Code right away.
 
-> From 0.8.0 on, only the desktop app ships. The VS Code extension (`.vsix`) ended at 0.7.1; its features (code editing, completion, diagnostics) moved into the app's **Code** tab.
+> Note: The app interface is in Korean only. This guide shows the exact Korean labels followed by their English meanings.
 
-## How it works
+<img src="docs/images/designer.png" width="800" alt="Full T3 Theme Studio designer screen showing Layers on the left, Canvas in the center, Design on the right, Apply bar at the top, Tools and Code/Problems drawer at the bottom, and the yellow notice banner.">
 
-```
-my-theme.t3theme.css  (+ assets/)  ──on every edit──▶  ~/.t3/userdata/themes/my-theme.json
-   GUI designer / code editor         assets inlined as data: URIs   (T3 Code watches this folder → the app repaints)
-```
+Areas 1 to 7 in the screenshot are explained in [Tour of the interface](#tour-of-the-interface).
 
-- The `.t3theme.css` file is the single source of truth. The designer and the Code tab edit the same file. Edits from another editor or an AI assistant show up in the app right away.
-- **Asset auto-conversion**: put images or fonts in `assets/` next to the theme file and reference them with `url("./assets/file")`. When the theme is applied they're inlined as `data:` URIs. Only assets you actually use are inlined.
-- Run **Apply to T3 Code** once and that theme becomes the current one. After that, edits apply live.
+## Installation
 
-## Designer (GUI)
+1. Open the [GitHub Releases latest](https://github.com/kerupu526/t3-theme-studio/releases/latest) page.
+2. Download `T3-Theme-Studio-Setup-<version>.exe` (recommended).
+   - To run without installing, download `T3-Theme-Studio-<version>-portable.exe` instead.
+3. Run the downloaded `Setup` file.
+   - It installs for your user account, so no admin rights are needed.
+   - A Start menu shortcut is added when setup finishes.
 
-Opening a theme in the app opens the designer. The layout follows Figma.
+On first launch, Windows SmartScreen ("Windows protected your PC") may appear because the app is not code-signed. Click **More info**, then click **Run anyway**.
 
-| Area | What it does |
-| --- | --- |
-| Center canvas | The real T3 Code screen (see [Preview](#preview)) on an infinite canvas you can zoom and pan. Hover shows a blue outline; click selects (corner handles, size badge). Drop an image onto an element and it becomes that element's background. |
-| Bottom toolbar | Move (V) and Hand (H) tools, dark/light preview, zoom menu |
-| Left: Layers | The stable T3 selectors as a grouped tree. A purple dot means the element has styles; dimmed entries aren't in the preview but still apply in the real app. |
-| Left: Assets | Add images and fonts. CSS budget bar (assets, styles, remaining), per-asset inlined size list, and the theme background image (up to 16 MB). |
-| Right: Design | With nothing selected: **base colors**, **presets**, theme name, id, base mode, the **chat background** (solid, gradient, or image), and a short how-to. With an element selected: layer (opacity, corner radius, hide), size and padding, fill, border, text, effects (shadow, background blur), related color roles, and other CSS properties. |
-| Right: Color roles | Search and edit the 61 color roles for the mode you're previewing |
-| Top bar | Undo/redo, sync status, **Code** (show or hide the Code tab), **Apply to T3 Code** (green while T3 Code is using this theme) |
-| Bottom drawer | **Code** (the whole file), hand-written CSS (`@keyframes`, `@media`, complex selectors…), the generated CSS, and Problems. Drag its top edge to resize; double-click it to reset. |
+To update later, run the new `Setup` file over your existing install. If an older version (0.8 or earlier, Electron) is installed, setup removes it first. Your theme files and recent list stay intact.
 
-### Code tab
-The drawer's **Code** tab edits the whole `.t3theme.css` file in Monaco, the editor inside VS Code. It loads the first time you open it, so the canvas stays fast.
-- Edits are saved and applied to T3 Code 0.2 s after you stop typing; Ctrl+S saves at once.
-- Designer edits and undo show up in the code right away, and the other way round.
-- Errors and warnings are underlined. **코드에서 보기** (show in code) in the Problems list jumps there.
-- Completion: the 61 color roles with their defaults inside a color block (`.t3-colors-dark { }`), the app's CSS variables after `var(`, and T3's stable selectors and color blocks outside rules.
-- Hovering a color role or app variable shows what it is and its defaults.
+### Requirements
 
-### Quick start
-1. With nothing selected, the right panel shows **Base colors** (background, accent, text) and **Presets** (T3 default, Dracula, Nord, Tokyo Night, Catppuccin, Gruvbox, One Dark, Rosé Pine, and more). Change those three colors or click a preset, and the other color roles (sidebar, cards, borders, bubbles…) follow. Roles you edited by hand in the Color roles tab stay as they are.
-2. Click anything on the canvas to style it. The path above the selection shows its parents; click one, double-click the canvas, or press **Shift+Enter** to select one level up.
-3. If T3 Code is using a different theme, a banner says so, with a button to apply this one. Once it's applied, the top-bar button turns green (**live**) and every edit shows up in the app right away.
+- Windows 10 or Windows 11
+- Microsoft Edge WebView2 runtime (already included in Windows 11 and recent Windows 10; the installer downloads it if missing)
+- **T3 Code** (needed to apply themes for real; without it, the app still opens with a built-in mock preview)
 
-### Preview
-The canvas renders T3 Code's own markup with T3 Code's own stylesheet, applied the same way the app applies a theme (`data-theme-id` on `<html>`, colors as `--app-theme-*` variables, your CSS on top).
-- The stylesheet and its fonts are read from your installed T3 Code (`resources/server.asar`) and cached in `%LOCALAPPDATA%\t3-theme-studio\t3-css`. Nothing from T3 Code's CSS ships with this app, and the cache refreshes when T3 Code updates. Set `T3_THEME_STUDIO_SERVER_ASAR` to point at a non-standard install.
-- The markup (`media/t3-preview.json`) is a snapshot of a real T3 Code thread with sample text only, taken from a throwaway instance. Rebuild it from a capture with `node tools/build-preview.js`, which strips the machine name, remote images, and editable fields. T3 Code is MIT-licensed, (c) T3 Tools
-- Clicking text inside a user message selects the bubble. Note that the real app styles user text with `.chat-markdown` too, so a `.chat-markdown` rule affects both sides.
-- Without T3 Code installed, the canvas falls back to the built-in mock screen.
-- Not in the snapshot (dimmed in Layers): thread details card, terminal drawer, switch, select, popover, menu, tooltip.
+## First 5 minutes
 
-### Fills and gradients
-Click a fill row to open its popover, with **Solid**, **Gradient**, and **Image** tabs.
-- Gradient: pick linear or radial and set the angle. Click the bar to add a color stop. Drag stops or move them with the arrow keys; Delete removes one.
-- Image: pick an asset image or the theme background image, then choose size (cover, contain, tile, original) and position.
+### 1. Create a new theme
 
-### Adjusting numbers
-Drag the icon or letter (W, H, X, Y…) on the left of any number field left or right to change the value. Hold Shift for 10× steps or Alt for 0.1× steps. The ↑/↓ keys inside the field work too. This covers opacity, size, radius, padding, angle, shadow, gradient stop position, and every other number.
+Opening the app shows the home screen.
 
-### Canvas controls
-| Action | How |
-| --- | --- |
-| Zoom | Ctrl+wheel (around the cursor), `+` / `-` |
-| Pan | Wheel (vertical), Shift+wheel (horizontal), Space+drag, middle-button drag, Hand tool (H) |
-| Zoom to fit | Shift+1 |
-| Zoom to selection | Shift+2 |
-| 100% | Shift+0 |
-| Select the parent element | Shift+Enter, or double-click |
-| Deselect, close popover | Esc |
-| Undo / redo | Ctrl+Z / Ctrl+Shift+Z |
+<img src="docs/images/home.png" width="800" alt="T3 Theme Studio home screen with New theme and Open file buttons on the left, folder navigation, theme preview cards in the center, and the active T3 Code theme at the bottom left.">
 
-Everything also works from the keyboard: arrow keys move through, expand, and collapse the layer tree, and switch tabs and toggles.
+1. **새 테마** (New theme, Ctrl+N) and **파일 열기** (Open file, Ctrl+O) buttons.
+2. Left navigation: switch between **최근 파일** (Recent files), **내 테마 폴더** (My themes folder), and **T3 Code 테마** (T3 Code themes).
+3. Theme cards. Each card shows a small preview drawn with that theme's colors, with badges for active (`사용 중`) or open (`열려 있음`) themes.
+4. **T3 Code가 지금 쓰는 테마** (Theme T3 Code is using now).
 
-File structure: header (`@id`, `@name`, `@appearance`) → color blocks → `@designer-start … @designer-end` (managed by the GUI) → hand-written CSS (preserved exactly as written).
+Follow these steps to create a theme:
 
-## Usage
+1. Click **새 테마** (New theme) at the top left.
+2. Fill in the new theme dialog.
 
-### Running the app
-```
-npm install          # once: Tauri CLI and Monaco (a Rust toolchain is needed too)
-npm run app -- my-theme.t3theme.css      # desktop app (dev build)
-npm run studio                           # server only, opens your default browser
-```
-Since 1.0.0 the app runs on Tauri (Rust + WebView2) instead of Electron; the installer went from ~120 MB to a few MB. It opens as a **desktop app** with its own window and taskbar icon; an installed app also takes `--browser`.
+<img src="docs/images/new-theme.png" width="520" alt="New theme dialog showing fields for Name, Base mode (Dark or Light), starting color presets, and the Create button.">
 
-Requirements: Windows 10/11 with the Microsoft Edge WebView2 runtime (built into Windows 11 and current Windows 10; the installer fetches it when missing).
+1. **이름** (Name): Enter a theme name. Korean names work too.
+2. **기본 모드** (Base mode): Pick **다크** (Dark) or **라이트** (Light).
+3. **시작 색** (Starting colors): Pick a preset (a ready-made color combination). Dark mode has 10 presets (T3 기본, Dracula, Nord, Tokyo Night, Catppuccin, Gruvbox, One Dark, Rosé Pine, 숲, 네온). Light mode has 8 presets (T3 기본, GitHub, Solarized, Catppuccin, 종이, 벚꽃, 민트, 라벤더).
+4. **만들기** (Create): Creates the theme file and opens the designer.
 
-The app starts on a **home screen** (a small file manager), and every theme you open gets its own **tab** in the title bar, like Figma.
-- **Recent files**: themes you opened in the app, newest first.
-- **My themes folder**: `.t3theme.css` files in your work folder (`~/T3Themes` by default). New themes are saved here, along with an AI-assistant guide (`T3-THEME-GUIDE.md`) the first time.
-- **T3 Code themes**: what T3 Code has installed. Click one to edit it. If no edit file exists yet, one is made in your work folder from the installed JSON.
-- Cards show a small preview drawn from the theme's own colors. Switch to list view with the buttons beside the search box. Right-click a card (or use its ⋯ button) to open, duplicate, apply, show in folder, move to the trash, or remove it from recents.
-- The bottom of the sidebar shows which theme T3 Code is using right now.
-- Open tabs are restored the next time you start the app.
+New themes are saved as `.t3theme.css` files in your work folder (`C:\Users\<username>\T3Themes` by default, shown as `~\T3Themes`). An AI assistant guide (`T3-THEME-GUIDE.md`) is also created there the first time.
+
+### 2. Change base colors and presets
+
+When nothing is selected on the canvas (the preview screen in the center), the right **디자인** (Design) tab shows color controls.
+
+<img src="docs/images/quick-colors.png" width="280" alt="Right Design tab showing Base colors for background, accent, and text, along with dark mode preset cards.">
+
+1. **기본 색** (Base colors): Edit the background, accent, and text colors. Other colors such as the sidebar, cards, borders, and bubbles update automatically from these three. Colors you edited by hand in **색 역할** (Color roles) stay unchanged.
+2. **프리셋** (Presets): Click a card to replace all colors for the current mode. Switch to light mode with the sun icon on the bottom toolbar.
+
+Changes are saved automatically.
+
+### 3. Apply to T3 Code
+
+If T3 Code is using another theme, a yellow banner appears above the canvas.
+
+<img src="docs/images/apply.png" width="660" alt="Top shows the yellow notice banner with the Apply this theme button before applying; bottom shows the green live-syncing button after applying.">
+
+1. Click **이 테마 적용** (Apply this theme) on the yellow banner, or **T3 Code에 적용** (Apply to T3 Code) at the top right.
+2. The top-right button turns green and reads **T3 Code에 실시간 반영 중** (Live in T3 Code).
+
+Once applied, every edit shows up in T3 Code right away. Each edit to your `.t3theme.css` file writes to `~/.t3/userdata/themes/<id>.json` automatically.
+
+### 4. Style one element
+
+Click any part of the canvas you want to style, such as a user message bubble.
+
+<img src="docs/images/select-element.png" width="640" alt="User message bubble selected on the canvas with blue outline and size badge, showing the element path, element colors, Layer, and Size and padding controls on the right.">
+
+1. A blue outline, label, and size badge (`156 × 47`) appear on the canvas.
+2. Element path at the top right showing parent elements. Click a parent in the path, double-click the canvas, or press `Shift+Enter` to select one level up.
+3. **이 요소의 색** (Colors for this element): Edit the color roles used here. Other parts that share the same role update too.
+4. Style controls for this element only: **레이어** (Layer: opacity, corner radius), **크기와 여백** (Size and padding), **채우기** (Fill), **테두리** (Border), **텍스트** (Text), and **효과** (Effects).
+
+## Tour of the interface
+
+### Home screen
+
+The app opens on the home screen. Each theme you open adds a tab to the top bar.
+
+- **최근 파일** (Recent files): Themes you opened in the app, newest first.
+- **내 테마 폴더** (My themes folder): `.t3theme.css` files in your work folder (`~\T3Themes`). Click **폴더 열기** (Open folder) at the top to open it in File Explorer.
+- **T3 Code 테마** (T3 Code themes): Themes installed in T3 Code. Click one to edit it. If no `.t3theme.css` file exists yet, the app creates one in your work folder from the installed theme.
+- Right-click a card (or click its `⋯` button) to open, duplicate, apply, show in folder, move to trash, or remove from recents.
+- Use the buttons next to the search box to switch between card view and list view.
+- Open tabs are restored the next time you start the app. Launching the app again or dropping a `.t3theme.css` file onto the window opens it in a new tab.
+
+### Designer
+
+Areas 1 to 7 in the first screenshot work as follows:
+
+1. **레이어** (Layers, left panel): A tree of selectors (names CSS uses to target elements) you can style in T3 Code. Use **레이어 찾기** (Search layers) to filter by name. A purple dot marks styled elements. Dimmed entries do not appear in the preview but still apply in T3 Code. The adjacent **에셋** (Assets) tab manages images and fonts.
+2. **캔버스** (Canvas, center): Live preview of T3 Code. Zoom, pan, and click elements to select them. Dropping an image onto an element sets it as that element's background.
+3. **디자인** (Design, right panel): Shows **기본 색** (Base colors) and **프리셋** (Presets) when nothing is selected. Shows **채우기** (Fill), **테두리** (Border), **텍스트** (Text), and **효과** (Effects) when an element is selected. The adjacent **색 역할** (Color roles) tab edits all 61 color roles individually.
+4. **적용** (Apply, top bar): Undo, redo, **T3 Code와 동기화됨** (Synced with T3 Code) status, **코드** (Code) toggle, and **T3 Code에 적용** (Apply to T3 Code).
+5. **도구** (Tools, bottom toolbar): Move tool (`V`), Hand tool (`H`), dark/light preview switch, and zoom controls.
+6. **코드·문제** (Code and Problems, bottom drawer): The **코드** (Code) tab edits the full file. The **문제** (Problems) tab lists errors and warnings.
+7. **알림** (Notice banner above canvas): Appears when T3 Code is using another theme. Click **이 테마 적용** (Apply this theme) to switch to the current theme.
+
+## Common tasks
+
+### Fill with a gradient
+
+Select an element, then click `+` next to **채우기** (Fill) or click the fill row in the right **디자인** (Design) tab.
+
+<img src="docs/images/fill-gradient.png" width="550" alt="Fill popover set to a linear gradient with Solid, Gradient, and Image tabs, angle control, color stop bar, and the Linear gradient row on the right.">
+
+1. The fill popover opens with **단색** (Solid), **그라데이션** (Gradient), and **이미지** (Image) tabs. Choose **그라데이션** (Gradient), pick **선형** (Linear) or **원형** (Radial), and set the angle. Click the bar to add a color stop. Drag stops or use arrow keys to move them, and press `Delete` to remove one.
+2. The **채우기** (Fill) row on the right shows `선형 그라데이션` (Linear gradient) and the canvas updates.
+
+In the **이미지** (Image) tab, pick an asset image or the theme background image, then set its size and position.
+
+### Add images, fonts, and a theme background image
+
+Open the left **에셋** (Assets) tab to manage assets (image and font files added to a theme).
+
+<img src="docs/images/assets.png" width="240" alt="Left Assets tab showing the file drop zone, CSS usage bar, and the Theme background image upload area up to 16 MB.">
+
+1. Drag and drop or click to add images (`png`, `jpg`, `webp`, `gif`, `svg`) or fonts (`woff2`, `ttf`, `otf`). Files are saved in the `assets/` folder next to your theme. Reference them as `url("./assets/filename")` and they are embedded automatically when applied. Only files you actually use are embedded.
+2. **CSS 사용량** (CSS usage): Shows how much of the 100,000-character CSS limit is used by assets and styles, and how much remains.
+3. **테마 배경 이미지** (Theme background image): Click **올리기** (Upload) or drop an image up to 16 MB. It is saved as a separate file next to the theme instead of inside CSS, so large photos do not count toward the 100,000-character limit.
+
+You can also drop an image directly onto an element on the canvas to set its background.
+
+### Edit individual color roles
+
+Open the right **색 역할** (Color roles) tab to fine-tune all 61 color roles for the current mode.
+
+<img src="docs/images/color-roles.png" width="280" alt="Right Color roles tab showing 61 of 61 dark mode roles assigned, a search box, and grouped color pickers under Foundation.">
+
+1. Type a name (such as `sidebar` or `말풍선`) in the search box to find a role.
+2. Open a group such as **기본 (Foundation)** or **브랜드 & 콘텐츠** (Brand & Content) and click a color swatch. Roles you change here are kept even if you later change **기본 색** (Base colors).
+
+### Edit in code
+
+Open the **코드** (Code) tab in the bottom drawer or click **코드** (Code) at the top right to edit the full `.t3theme.css` file in Monaco (the editor used in VS Code).
+
+<img src="docs/images/code-tab.png" width="760" alt="Selected message bubble in the canvas above and the Code tab below showing its CSS rule and the Jump to dropdown.">
+
+1. The element selected on the canvas.
+2. Its CSS rule in the **코드** (Code) tab. The designer and code editor stay in sync both ways and share one undo history.
+3. Use **바로 가기…** (Jump to…) to jump to color blocks, designer-styled elements, or hand-written CSS.
+
+- Edits save and sync 0.2 seconds after you stop typing. Press `Ctrl+S` to save right away.
+- Errors and warnings have red or yellow underlines. Click **코드에서 보기** (Show in code) in the **문제** (Problems) tab to jump to that line.
+- Autocomplete suggests all 61 color roles inside color blocks, app CSS variables after `var(`, and selectors outside rules.
+- Write CSS that the designer does not edit (such as `@keyframes` or `@media`) at the end of the file after `@designer-end`.
+- File layout: header (`@id`, `@name`, `@appearance`) → color blocks → `@designer-start … @designer-end` (managed by the designer) → hand-written CSS (kept as written).
+- Edits made by another editor or an AI assistant sync into the app right away.
+
+### Move tabs and panels
+
+**레이어** (Layers), **에셋** (Assets), **디자인** (Design), **색 역할** (Color roles), **코드** (Code), and **문제** (Problems) tabs can be placed in the left, right, or bottom panel, or popped out into a new window.
+
+- Drag a tab or use the **⋯** menu at the right end of the tab bar.
+- Closing a popped-out window returns its tabs to their original panel.
+- Drag a panel edge to resize it, or double-click the edge to reset its size.
+
+### Adjust numbers
+
+- Drag the icon or letter (`W`, `H`, etc.) on the left of a number field left or right.
+- Hold `Shift` for 10x steps or `Alt` for 0.1x steps.
+- Press `↑` or `↓` inside a number field to step the value.
+
+## Keyboard shortcuts
+
+### Home and tabs
 
 | Shortcut | Action |
-|---|---|
-| Ctrl+N / Ctrl+T | New theme (name, dark/light, starting preset) |
-| Ctrl+O | Open a file |
-| Ctrl+W | Close the current tab (pending edits are saved first) |
-| Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PageDown / PageUp | Next / previous tab |
-| Ctrl+1 … Ctrl+8 | Go to a tab (1 is Home); Ctrl+9 goes to the last tab |
-| Ctrl+F | Search on the home screen |
+| --- | --- |
+| `Ctrl+N` or `Ctrl+T` | New theme |
+| `Ctrl+O` | Open file |
+| `Ctrl+W` | Close current tab (saves first) |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab (`Ctrl+PageDown` / `PageUp` also work) |
+| `Ctrl+1` … `Ctrl+8` | Switch to tab (`1` is Home) |
+| `Ctrl+9` | Switch to last tab |
+| `Ctrl+F` | Search on the home screen |
 
-Opening a second copy of the app (or dragging a file onto the exe) opens the file as a new tab in the window that is already running.
+### Canvas and editing
 
-The designer server runs inside the app and listens on 127.0.0.1 only, behind a random token. Edits to the same file from another editor sync both ways.
-Options: `--themes-dir DIR`, `--work-dir DIR` (where new themes go; default `~/T3Themes`), `--state-file PATH` (recent-files list), `--port N`, `--cli PATH` (path to the t3 CLI), `--browser` (default browser instead of the app), `--no-open` (server only; prints the URL).
-The window has no system title bar: the tab strip is the title bar, with minimize/maximize/close at the top right. Drag an empty part of the strip to move the window (double-click maximizes). On Windows 11, hovering the maximize button shows snap layouts.
-In the app, Ctrl+Shift+I opens DevTools and Ctrl+R reloads.
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+wheel` or `+` / `-` | Zoom around cursor |
+| `Wheel` / `Shift+wheel` | Pan vertically / horizontally |
+| `Space+drag`, middle-button drag, `H` | Pan with Hand tool |
+| `V` | Move tool |
+| `Shift+1` | Zoom to fit |
+| `Shift+2` | Zoom to selection |
+| `Shift+0` | 100% zoom |
+| `Shift+Enter` or double-click | Select parent element |
+| `Esc` | Deselect, close popover |
+| `Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y`) | Undo / redo |
+| `Ctrl+S` | Save right away (in the **코드** (Code) tab; the designer saves on every edit) |
 
-#### Windows app (exe)
-```
-npm run dist
-```
-Builds into `dist/` (needs a Rust toolchain):
-- `T3-Theme-Studio-<version>-portable.exe`: a single standalone exe (Monaco included).
-- `T3-Theme-Studio-Setup-<version>.exe`: installs per user (no admin) with a Start menu shortcut. If 0.8 or older (Electron) is installed, it is removed first; the recent-files list stays, per-tab UI state (panel sizes etc.) resets once.
-- `latest.json`: update info for a future in-app updater.
+## Theme rules and limits
 
-Neither needs Node or npm on the machine that runs it. You can drag a `.t3theme.css` file onto the exe, or pass it as an argument; the same options as above work. The exe isn't code-signed, so Windows SmartScreen may warn on first launch (More info → Run anyway). `npm run dist:dir` builds the exe without the installer.
+- Themes allow CSS only. HTML and JavaScript are not allowed.
+- `@id` allows lowercase letters, digits, and hyphens (`-`) only. Built-in theme names are reserved. Korean names are romanized into an id automatically (for example, `밤바다` → `bambada`).
+- Color roles accept color values only (`#hex`, `rgb()`, `oklch()`, etc.).
+- `@import`, `image-set()`, `src()`, and external `url()` are blocked. Use the **에셋** (Assets) tab (`assets/` folder) instead.
+- Total CSS after embedding assets is limited to 100,000 characters. Each theme file can be up to about 600 KB, and T3 Code loads up to 32 themes.
+- Use small SVG or WebP images and subset fonts to save space. Put large photos in **테마 배경 이미지** (Theme background image, up to 16 MB, separate from the 100,000-character limit).
+- Terminal text, the file tree, and diff internals cannot be styled with CSS. Change those in the **색 역할** (Color roles) tab.
 
-Icon: `media/icon.svg` (and `icon-small.svg` for 32px and below) is the source. Rebuild the PNG/ICO with `npm run build:icons` (fetches Electron just for that); they are copied to `src-tauri/icons/` too.
+## Troubleshooting
 
-## Rules enforced by the app
-- `@id`: lowercase letters, digits, and hyphens only; built-in theme names aren't allowed.
-- Color roles take literal colors only (`#hex`, `rgb()`, `oklch()`…).
-- Blocked: `@import`, `image-set()`, `src()`, and external `url()` (use `assets/` instead).
-- Total CSS (after asset inlining) is capped at 100,000 chars. A theme file is at most about 600 KB, and T3 Code loads at most 32 themes.
-  → Use small SVG/WebP images and subset fonts with unused glyphs removed. Put large photos in the **theme background image** instead.
-- The terminal text, file tree, and diff internals can't be changed with CSS; use color roles for those.
+**Q. Windows SmartScreen ("Windows protected your PC") appears on first launch.**
+The app is not code-signed yet. Click **More info**, then click **Run anyway**.
 
-## Release
-Releases live on GitHub Releases and on the home server. This PC only pushes a tag; GitHub Actions and the home server do the building and uploading.
-```
-npm run release
-```
-1. Runs the tests and pushes `main` and the `v<version>` tag.
-2. GitHub Actions (`.github/workflows/release.yml`) tests and builds the installer and the portable exe on Windows and publishes the GitHub Release `v<version>`. The script follows the run until it finishes.
-3. Every 5 minutes the home server checks for a new release and downloads the installer and `latest.json` (`tools/homesrv-pull.sh`, cron). The portable exe stays on GitHub only.
-4. The home server keeps the newest 3 versions (the disk is small).
+**Q. My edits do not show up in T3 Code.**
+T3 Code may be using a different theme. Click **이 테마 적용** (Apply this theme) on the yellow banner, or **T3 Code에 적용** (Apply to T3 Code) at the top right. Once the button turns green and shows **T3 Code에 실시간 반영 중** (Live in T3 Code), edits appear live.
 
-Bump `version` in `package.json` and `src-tauri/Cargo.toml` (same value) and commit first (Semantic Versioning). Options: `--no-test` (skip the local tests), `--no-watch` (don't wait for Actions). **Run workflow** in the Actions tab builds without publishing.
+**Q. The preview looks different from the real T3 Code screen.**
+If T3 Code is not installed, the app shows a built-in mock screen. Install T3 Code and restart the app to see the real preview. Applying themes also requires T3 Code to be installed.
 
-The files are served at **http://mirror.example:3300/** (Tailscale only) by a Caddy container: `~/t3-theme-studio/compose.yml` on the server (`docker compose up -d` in that folder). `latest.json` points at this server too. An in-app updater (Tauri updater) needs a signing key stored as an Actions secret.
+**Q. I hit the 100,000-character CSS limit.**
+Large embedded images and fonts use characters quickly. Move large photos to **테마 배경 이미지** (Theme background image). Convert other images to small SVG or WebP files, and use subset fonts.
+
+**Q. CSS does not change terminal text or file tree colors.**
+Terminal text, the file tree, and diff internals do not accept CSS rules. Change their colors in the right **색 역할** (Color roles) tab.
+
+**Q. How do I move a theme to another PC?**
+Copy the `.t3theme.css` file from your work folder (`~\T3Themes` by default). If you used images or fonts, copy the `assets/` folder next to it too.
+
+**Q. How do I update the installed app?**
+Download the new `T3-Theme-Studio-Setup-<version>.exe` from [GitHub Releases latest](https://github.com/kerupu526/t3-theme-studio/releases/latest) and run it. It installs over the previous version while keeping your themes and recent list.
+
+## For developers
+
+For building from source, running tests, and releasing, see the [developer guide](docs/DEVELOPMENT.md) (in Korean).
+
+## License
+
+[MIT](LICENSE) License. The T3 Code preview markup (`media/t3-preview.json`) is derived from T3 Code (MIT, (c) T3 Tools), and icons come from Tabler Icons (MIT). T3 Code's CSS is not bundled with this app; it is read from your local T3 Code installation.
