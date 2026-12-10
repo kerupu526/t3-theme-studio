@@ -4,6 +4,8 @@
 
 A Windows desktop app for editing T3 Code themes visually, like Figma. Your edits appear in T3 Code right away.
 
+A theme is saved as one CSS file (CSS is the code that sets colors and shapes on screen). You don't need to know any code: you click parts of the screen and pick colors.
+
 > Note: The app interface is in Korean only. This guide shows the exact Korean labels followed by their English meanings.
 
 <img src="docs/images/designer.png" width="800" alt="Full T3 Theme Studio designer screen showing Layers on the left, Canvas in the center, Design on the right, Apply bar at the top, Tools and Code/Problems drawer at the bottom, and the yellow notice banner.">
@@ -13,13 +15,13 @@ Areas 1 to 7 in the screenshot are explained in [Tour of the interface](#tour-of
 ## Installation
 
 1. Open the [GitHub Releases latest](https://github.com/kerupu526/t3-theme-studio/releases/latest) page.
-2. Download `T3-Theme-Studio-Setup-<version>.exe` (recommended).
-   - To run without installing, download `T3-Theme-Studio-<version>-portable.exe` instead.
+2. In the **Assets** list near the bottom of the page, click `T3-Theme-Studio-Setup-<version>.exe` to download it (recommended).
+   - To run without installing, download `T3-Theme-Studio-<version>-portable.exe` instead. The portable version is a single file that runs without setup.
 3. Run the downloaded `Setup` file.
    - It installs for your user account, so no admin rights are needed.
    - A Start menu shortcut is added when setup finishes.
 
-On first launch, Windows SmartScreen ("Windows protected your PC") may appear because the app is not code-signed. Click **More info**, then click **Run anyway**.
+On first launch, Windows SmartScreen ("Windows protected your PC") may appear because the app is not code-signed (it has no digital signature that identifies the publisher). Click **More info**, then click **Run anyway**.
 
 To update later, run the new `Setup` file over your existing install. If an older version (0.8 or earlier, Electron) is installed, setup removes it first. Your theme files and recent list stay intact.
 
@@ -63,7 +65,9 @@ When nothing is selected on the canvas (the preview screen in the center), the r
 <img src="docs/images/quick-colors.png" width="280" alt="Right Design tab showing Base colors for background, accent, and text, along with dark mode preset cards.">
 
 1. **기본 색** (Base colors): Edit the background, accent, and text colors. Other colors such as the sidebar, cards, borders, and bubbles update automatically from these three. Colors you edited by hand in **색 역할** (Color roles) stay unchanged.
-2. **프리셋** (Presets): Click a card to replace all colors for the current mode. Switch to light mode with the sun icon on the bottom toolbar.
+2. **프리셋** (Presets): Click a card to replace all colors for the current mode. This also replaces colors you edited by hand in **색 역할** (Color roles), so press `Ctrl+Z` if you clicked one by mistake. Switch to light mode with the sun icon on the bottom toolbar.
+
+The refresh icon to the right of the **기본 색** (Base colors) title rebuilds every other color from the three base colors. This also replaces colors you edited by hand.
 
 Changes are saved automatically.
 
@@ -76,7 +80,12 @@ If T3 Code is using another theme, a yellow banner appears above the canvas.
 1. Click **이 테마 적용** (Apply this theme) on the yellow banner, or **T3 Code에 적용** (Apply to T3 Code) at the top right.
 2. The top-right button turns green and reads **T3 Code에 실시간 반영 중** (Live in T3 Code).
 
-Once applied, every edit shows up in T3 Code right away. Each edit to your `.t3theme.css` file writes to `~/.t3/userdata/themes/<id>.json` automatically.
+Once applied, every edit shows up in T3 Code right away. Each edit is saved to T3 Code's themes folder (`C:\Users\<name>\.t3\userdata\themes`), and T3 Code watches that folder and redraws its screen.
+
+The two labels in the top bar mean different things:
+
+- **T3 Code와 동기화됨** (Synced with T3 Code): your edits are saved to T3 Code's themes folder. If this theme is not applied, T3 Code's screen does not change.
+- **T3 Code에 실시간 반영 중** (Live in T3 Code): T3 Code is using this theme now. Every edit changes T3 Code's screen right away.
 
 ### 4. Style one element
 
@@ -88,6 +97,8 @@ Click any part of the canvas you want to style, such as a user message bubble.
 2. Element path at the top right showing parent elements. Click a parent in the path, double-click the canvas, or press `Shift+Enter` to select one level up.
 3. **이 요소의 색** (Colors for this element): Edit the color roles used here. Other parts that share the same role update too.
 4. Style controls for this element only: **레이어** (Layer: opacity, corner radius), **크기와 여백** (Size and padding), **채우기** (Fill), **테두리** (Border), **텍스트** (Text), and **효과** (Effects).
+
+Use the **모든 모드** (All modes), **다크만** (Dark only), and **라이트만** (Light only) buttons under the path to choose which mode this element's style applies to. To change it only in dark mode, choose **다크만** (Dark only) first, then edit. Those edits go into dark mode only; light mode stays as it was. The buttons affect only the selected element.
 
 ## Tour of the interface
 
@@ -106,7 +117,7 @@ The app opens on the home screen. Each theme you open adds a tab to the top bar.
 
 Areas 1 to 7 in the first screenshot work as follows:
 
-1. **레이어** (Layers, left panel): A tree of selectors (names CSS uses to target elements) you can style in T3 Code. Use **레이어 찾기** (Search layers) to filter by name. A purple dot marks styled elements. Dimmed entries do not appear in the preview but still apply in T3 Code. The adjacent **에셋** (Assets) tab manages images and fonts.
+1. **레이어** (Layers, left panel): A tree of the parts of the T3 Code screen you can style (sidebar, chat, composer, and so on). Click one to select it. Use **레이어 찾기** (Search layers) to filter by name. A purple dot marks styled elements. Dimmed entries do not appear in the preview but still apply in T3 Code. The adjacent **에셋** (Assets) tab manages images and fonts.
 2. **캔버스** (Canvas, center): Live preview of T3 Code. Zoom, pan, and click elements to select them. Dropping an image onto an element sets it as that element's background.
 3. **디자인** (Design, right panel): Shows **기본 색** (Base colors) and **프리셋** (Presets) when nothing is selected. Shows **채우기** (Fill), **테두리** (Border), **텍스트** (Text), and **효과** (Effects) when an element is selected. The adjacent **색 역할** (Color roles) tab edits all 61 color roles individually.
 4. **적용** (Apply, top bar): Undo, redo, **T3 Code와 동기화됨** (Synced with T3 Code) status, **코드** (Code) toggle, and **T3 Code에 적용** (Apply to T3 Code).
@@ -123,6 +134,8 @@ Select an element, then click `+` next to **채우기** (Fill) or click the fill
 <img src="docs/images/fill-gradient.png" width="550" alt="Fill popover set to a linear gradient with Solid, Gradient, and Image tabs, angle control, color stop bar, and the Linear gradient row on the right.">
 
 1. The fill popover opens with **단색** (Solid), **그라데이션** (Gradient), and **이미지** (Image) tabs. Choose **그라데이션** (Gradient), pick **선형** (Linear) or **원형** (Radial), and set the angle. Click the bar to add a color stop. Drag stops or use arrow keys to move them, and press `Delete` to remove one.
+   - To change a stop's color, click the stop on the bar, then click the color field below it (the swatch or a color code such as `#7aa2f7`) and pick a new color.
+   - A new fill starts as a solid color. The blue-to-navy gradient in the screenshot is two stops with changed colors.
 2. The **채우기** (Fill) row on the right shows `선형 그라데이션` (Linear gradient) and the canvas updates.
 
 In the **이미지** (Image) tab, pick an asset image or the theme background image, then set its size and position.
@@ -133,9 +146,11 @@ Open the left **에셋** (Assets) tab to manage assets (image and font files add
 
 <img src="docs/images/assets.png" width="240" alt="Left Assets tab showing the file drop zone, CSS usage bar, and the Theme background image upload area up to 16 MB.">
 
-1. Drag and drop or click to add images (`png`, `jpg`, `webp`, `gif`, `svg`) or fonts (`woff2`, `ttf`, `otf`). Files are saved in the `assets/` folder next to your theme. Reference them as `url("./assets/filename")` and they are embedded automatically when applied. Only files you actually use are embedded.
+1. Drag and drop or click to add images (`png`, `jpg`, `webp`, `gif`, `svg`) or fonts (`woff2`, `ttf`, `otf`). Files are saved in the `assets/` folder next to your theme. Each image can be up to 8 MB.
+   - To use an image, select an element and pick the image in the **이미지** (Image) tab of **채우기** (Fill). No code needed.
+   - When writing code in the Code tab, reference files as `url("./assets/filename")`. Only files you actually use are embedded when the theme is applied.
 2. **CSS 사용량** (CSS usage): Shows how much of the 100,000-character CSS limit is used by assets and styles, and how much remains.
-3. **테마 배경 이미지** (Theme background image): Click **올리기** (Upload) or drop an image up to 16 MB. It is saved as a separate file next to the theme instead of inside CSS, so large photos do not count toward the 100,000-character limit.
+3. **테마 배경 이미지** (Theme background image): Click **올리기** (Upload) or drop an image up to 16 MB. It is saved as a separate file instead of inside CSS, so large photos do not count toward the 100,000-character limit. Pick it in the **이미지** (Image) tab of **채우기** (Fill) to use it as an element's background.
 
 You can also drop an image directly onto an element on the canvas to set its background.
 
@@ -145,7 +160,7 @@ Open the right **색 역할** (Color roles) tab to fine-tune all 61 color roles 
 
 <img src="docs/images/color-roles.png" width="280" alt="Right Color roles tab showing 61 of 61 dark mode roles assigned, a search box, and grouped color pickers under Foundation.">
 
-1. Type a name (such as `sidebar` or `말풍선`) in the search box to find a role.
+1. Type a name (such as `sidebar` or `말풍선`) in the search box to find a role. For terminal colors, search for `terminal` to find **터미널 글자** (Terminal text) and **터미널 배경** (Terminal background).
 2. Open a group such as **기본 (Foundation)** or **브랜드 & 콘텐츠** (Brand & Content) and click a color swatch. Roles you change here are kept even if you later change **기본 색** (Base colors).
 
 ### Edit in code
@@ -156,13 +171,13 @@ Open the **코드** (Code) tab in the bottom drawer or click **코드** (Code) a
 
 1. The element selected on the canvas.
 2. Its CSS rule in the **코드** (Code) tab. The designer and code editor stay in sync both ways and share one undo history.
-3. Use **바로 가기…** (Jump to…) to jump to color blocks, designer-styled elements, or hand-written CSS.
+3. Click **바로 가기…** (Jump to…) to open a list that jumps to color blocks, designer-styled elements, or hand-written CSS.
 
 - Edits save and sync 0.2 seconds after you stop typing. Press `Ctrl+S` to save right away.
 - Errors and warnings have red or yellow underlines. Click **코드에서 보기** (Show in code) in the **문제** (Problems) tab to jump to that line.
 - Autocomplete suggests all 61 color roles inside color blocks, app CSS variables after `var(`, and selectors outside rules.
 - Write CSS that the designer does not edit (such as `@keyframes` or `@media`) at the end of the file after `@designer-end`.
-- File layout: header (`@id`, `@name`, `@appearance`) → color blocks → `@designer-start … @designer-end` (managed by the designer) → hand-written CSS (kept as written).
+- (For people writing code by hand) File layout: header (`@id`, `@name`, `@appearance`) → color blocks → `@designer-start … @designer-end` (managed by the designer) → hand-written CSS (kept as written).
 - Edits made by another editor or an AI assistant sync into the app right away.
 
 ### Move tabs and panels
@@ -216,7 +231,7 @@ Open the **코드** (Code) tab in the bottom drawer or click **코드** (Code) a
 - Color roles accept color values only (`#hex`, `rgb()`, `oklch()`, etc.).
 - `@import`, `image-set()`, `src()`, and external `url()` are blocked. Use the **에셋** (Assets) tab (`assets/` folder) instead.
 - Total CSS after embedding assets is limited to 100,000 characters. Each theme file can be up to about 600 KB, and T3 Code loads up to 32 themes.
-- Use small SVG or WebP images and subset fonts to save space. Put large photos in **테마 배경 이미지** (Theme background image, up to 16 MB, separate from the 100,000-character limit).
+- Use small SVG or WebP (a compact image format) images and subset fonts to save space. Put large photos in **테마 배경 이미지** (Theme background image, up to 16 MB, separate from the 100,000-character limit).
 - Terminal text, the file tree, and diff internals cannot be styled with CSS. Change those in the **색 역할** (Color roles) tab.
 
 ## Troubleshooting
@@ -233,11 +248,14 @@ If T3 Code is not installed, the app shows a built-in mock screen. Install T3 Co
 **Q. I hit the 100,000-character CSS limit.**
 Large embedded images and fonts use characters quickly. Move large photos to **테마 배경 이미지** (Theme background image). Convert other images to small SVG or WebP files, and use subset fonts.
 
+**Q. My photo is larger than 16 MB.**
+Shrink it in Paint or a photo editor, or save it again as JPG or WebP, until it is under 16 MB. Screen size (for example 2560 pixels wide) is enough. Then add it as **테마 배경 이미지** (Theme background image).
+
 **Q. CSS does not change terminal text or file tree colors.**
-Terminal text, the file tree, and diff internals do not accept CSS rules. Change their colors in the right **색 역할** (Color roles) tab.
+Terminal text, the file tree, and diff internals do not accept CSS rules. Change their colors in the right **색 역할** (Color roles) tab. Search for `terminal` to find **터미널 글자** (Terminal text) and **터미널 배경** (Terminal background).
 
 **Q. How do I move a theme to another PC?**
-Copy the `.t3theme.css` file from your work folder (`~\T3Themes` by default). If you used images or fonts, copy the `assets/` folder next to it too.
+Copy the `.t3theme.css` file from your work folder (`~\T3Themes` by default). If you used images or fonts, copy the `assets/` folder next to it too. The **테마 배경 이미지** (Theme background image) is not in that folder: it is saved in T3 Code's themes folder (`C:\Users\<name>\.t3\userdata\themes`) as a file such as `<id>.jpg`. The easiest way is to keep the original photo and add it again with **올리기** (Upload) on the new PC.
 
 **Q. How do I update the installed app?**
 Download the new `T3-Theme-Studio-Setup-<version>.exe` from [GitHub Releases latest](https://github.com/kerupu526/t3-theme-studio/releases/latest) and run it. It installs over the previous version while keeping your themes and recent list.
