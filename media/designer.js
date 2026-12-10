@@ -760,13 +760,15 @@
     document.body.append(shield);
     shield.setPointerCapture(e.pointerId);
     let last = null, lastEv = null, ctrl = false;
+    const wrap = cursorWrap();
     const lines = snapLines(el);
     // the dragged edge sits at this x (or y) for a width (height)
     const edgeX = (w) => (dir.includes("l") ? r.right - w : r.left + w), edgeY = (hh) => (dir.includes("t") ? r.bottom - hh : r.top + hh);
     const sizeX = (x) => (dir.includes("l") ? r.right - x : x - r.left), sizeY = (y) => (dir.includes("t") ? r.bottom - y : y - r.top);
     const move = (ev) => {
+      if (ev !== lastEv && wrap.skip(ev)) return;
       lastEv = ev;
-      let dx = (ev.clientX - sx) / cam.k, dy = (ev.clientY - sy) / cam.k;
+      let dx = (ev.clientX + wrap.x - sx) / cam.k, dy = (ev.clientY + wrap.y - sy) / cam.k;
       if (dir.includes("l")) dx = -dx;
       if (dir.includes("t")) dy = -dy;
       let w = Math.max(1, w0 + dx), hh = Math.max(1, h0 + dy);
@@ -1161,6 +1163,45 @@
   const decimals = (step) => (step >= 1 ? 0 : String(step).split(".")[1].length);
 
   /** Drag the label left/right to change the number (Shift ×10, Alt ×0.1). Arrow keys in the input do the same. */
+  /**
+   * Unity-style endless drag: when the cursor reaches the edge of the monitor it jumps to the opposite edge and the
+   * drag goes on. Only the desktop app can move the cursor (the designer is a frame of the app's page, so it asks
+   * the top page's window API). x/y: how far the cursor was carried, in CSS px; the caller adds them to clientX/Y.
+   * skip(ev): true for moves to ignore while a jump is under way (they would count the jump as a drag).
+   * Tests can set window.__wrapTest = { window, dpi } to fake the jump (the real Tauri objects are frozen).
+   */
+  function cursorWrap() {
+    let tw = null, dpi = null;
+    try { const T = window.__wrapTest || window.top.__TAURI__ || window.__TAURI__; tw = T && T.window; dpi = T && T.dpi; } catch {}
+    const w = { x: 0, y: 0, skip: () => false };
+    if (!tw || !dpi) return w;
+    let wait = null;   // { x, y, until }: the spot the cursor is jumping to
+    let owe = null;    // offset of the jump, added once the cursor has left the edge
+    w.skip = (ev) => {
+      if (wait) {
+        // moves still at the old spot arrive before the jump lands
+        if (Date.now() < wait.until && (Math.abs(ev.screenX - wait.x) > 40 || Math.abs(ev.screenY - wait.y) > 40)) return true;
+        wait = null;
+      }
+      if (owe) { w.x += owe.x; w.y += owe.y; owe = null; }
+      const L = screen.availLeft ?? 0, T = screen.availTop ?? 0, R = L + screen.availWidth - 1, B = T + screen.availHeight - 1;
+      // Pointer not on this monitor (another monitor, or a window parked off-screen): leave it alone.
+      if (ev.screenX < L - 2 || ev.screenX > R + 2 || ev.screenY < T - 2 || ev.screenY > B + 2) return false;
+      let tx = ev.screenX, ty = ev.screenY;
+      if (ev.screenX <= L + 1) tx = R - 3; else if (ev.screenX >= R - 1) tx = L + 3;
+      if (ev.screenY <= T + 1) ty = B - 3; else if (ev.screenY >= B - 1) ty = T + 3;
+      if (tx === ev.screenX && ty === ev.screenY) return false;
+      // the window's client area in screen px: this frame's origin less where the frame sits in the top page
+      let fx = 0, fy = 0;
+      try { let f = window; while (f !== window.top && f.frameElement) { const r = f.frameElement.getBoundingClientRect(); fx += r.left; fy += r.top; f = f.parent; } } catch {}
+      const ox = ev.screenX - ev.clientX - fx, oy = ev.screenY - ev.clientY - fy;
+      owe = { x: ev.screenX - tx, y: ev.screenY - ty };   // this move still counts from the edge
+      wait = { x: tx, y: ty, until: Date.now() + 300 };
+      tw.getCurrentWindow().setCursorPosition(new dpi.LogicalPosition(tx - ox, ty - oy)).catch(() => {});
+      return false;
+    };
+    return w;
+  }
   function scrub(lab, input, o) {
     lab.classList.add("scrub");
     lab.setAttribute("data-tip", o.tip || "드래그해서 조절 (Shift 크게, Alt 미세)");
@@ -1172,13 +1213,19 @@
       let v = parseFloat(num(input.value));
       if (isNaN(v)) v = o.base ?? 0;
       let moved = false;
+      const wrap = cursorWrap();
+      let lastX = e.clientX;
       lab.setPointerCapture(e.pointerId);
       lab.classList.add("active");
       document.body.classList.add("scrubbing");
       const mv = (ev) => {
+        if (wrap.skip(ev)) return;
         const s = step * (ev.shiftKey ? 10 : ev.altKey ? 0.1 : 1);
-        v = clamp(v + ev.movementX * s / 2, min, max);
-        if (!ev.movementX) return;
+        // the distance from the last move (not movementX: a cursor jump at the monitor edge would count as one)
+        const x = ev.clientX + wrap.x, dx = x - lastX;
+        lastX = x;
+        if (!dx) return;
+        v = clamp(v + dx * s / 2, min, max);
         moved = true;
         input.value = fmt(v, s);
         o.set(input.value, false);
