@@ -1,2 +1,4 @@
 test/fixtures/** -text
 test/golden/** -text
+*.sh text eol=lf
+*.nsh text eol=crlf
