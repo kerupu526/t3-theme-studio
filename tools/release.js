@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Starts a release: runs the tests, pushes main and the tag v<version>. Nothing big leaves this PC.
 //   1. GitHub Actions (.github/workflows/release.yml) builds the exes and publishes the GitHub Release.
-//   2. The home server pulls the installer from that release within 5 minutes (tools/homesrv-pull.sh, cron)
-//      and serves it at http://mirror.example:3300/ (Tailscale only).
+//   2. Optionally, a mirror pulls the installer from that release (tools/homesrv-pull.sh, cron).
+//      Set T3TS_MIRROR_URL to print its address at the end.
 //
 //   npm run release              test, push main, push the tag, then follow the Actions run
 //   npm run release -- --no-test   skip the local tests (Actions runs them anyway)
@@ -43,4 +43,4 @@ for (let i = 0; i < 15 && !id; i++) {
 if (!id) fail("Actions 실행을 찾지 못했어요. GitHub의 Actions 탭에서 확인하세요.");
 run("gh", ["run", "watch", id, "--exit-status", "--interval", "15"]);
 console.log(`\nGitHub 완료: ${out("gh", ["release", "view", tag, "--json", "url", "-q", ".url"]) || tag}`);
-console.log("홈서버는 5분 안에 받아 가요: http://mirror.example:3300/");
+if (process.env.T3TS_MIRROR_URL) console.log(`미러는 5분 안에 받아 가요: ${process.env.T3TS_MIRROR_URL}`);
