@@ -1839,11 +1839,12 @@
   // ---------------------------------------------------------------- tab drag (HTML drag and drop, so it also works across windows)
   const DRAG_TYPE = "application/x-t3ts-tab";
   const dragKey = location.pathname + ":" + (QS.get("k") || "");
-  let dragging = null, dropUi = null;
+  let dragging = null, dropUi = null, dragOff = 0;
   function tabDraggable(el, t) {
     el.draggable = true;
     el.addEventListener("dragstart", (e) => {
       dragging = t;
+      dragOff = e.clientX - el.getBoundingClientRect().left;   // where in the tab it was grabbed
       el.classList.add("dragging");
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ tab: t, key: dragKey }));
@@ -1906,6 +1907,26 @@
       for (const x of ts) { const r = x.getBoundingClientRect(); if (e.clientX < r.left + r.width / 2) return { id: idOf(x), el: x, before: true }; }
       return ts.length ? { id: idOf(ts[ts.length - 1]), el: ts[ts.length - 1], before: false } : null;
     };
+    // the dragged tab swaps with a neighbour once its own edge passes the neighbour's middle (the tab sits where the
+    // pointer holds it), so going back takes the same distance as going there
+    const slide = (own, x) => {
+      // layout positions (offsetLeft), not on-screen ones: a neighbour still sliding must not count where it is drawn
+      const base = own.getBoundingClientRect().left - own.offsetLeft;
+      const left = x - dragOff - base, right = left + own.offsetWidth, mid = (t) => t.offsetLeft + t.offsetWidth / 2;
+      const before = new Map([...row.querySelectorAll("[role=tab]")].map((t) => [t, t.offsetLeft]));
+      let moved = false;
+      for (let n = 0; n < 8; n++) {
+        const p = own.previousElementSibling, q = own.nextElementSibling;
+        if (p && p.matches("[role=tab]") && left < mid(p)) { p.before(own); moved = true; }
+        else if (q && q.matches("[role=tab]") && right > mid(q)) { q.after(own); moved = true; }
+        else break;
+      }
+      if (!moved) return;
+      for (const [t, x0] of before) {
+        const dx = x0 - t.offsetLeft;
+        if (t !== own && dx && t.animate) t.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], { duration: 140, easing: "ease-out" });
+      }
+    };
     const clear = () => { row.classList.remove("drop-on"); row.querySelectorAll(".ins-before, .ins-after").forEach((x) => x.classList.remove("ins-before", "ins-after")); };
     row.addEventListener("dragover", (e) => {
       if (!isTabDrag(e)) return;
@@ -1915,7 +1936,7 @@
       clear();
       const own = row.querySelector("[role=tab].dragging");
       // a tab of this row moves along it as it is dragged (like browser tabs); one from elsewhere gets a marker
-      if (own) { if (s && (s.before ? s.el.previousElementSibling !== own : s.el.nextElementSibling !== own)) s.el[s.before ? "before" : "after"](own); return; }
+      if (own) { slide(own, e.clientX); return; }
       row.classList.add("drop-on");
       if (s) s.el.classList.add(s.before ? "ins-before" : "ins-after");
     });
