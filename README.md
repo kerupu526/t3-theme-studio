@@ -5,6 +5,7 @@
 T3 Code 테마를 Figma처럼 화면을 보면서 고치는 데스크톱 앱이다. 고친 내용은 T3 Code 앱에 바로 반영된다.
 코드 에디터(VS Code에 쓰이는 Monaco 에디터)도 들어 있어서, 코드로 고쳐도 바로 반영된다.
 
+> 1.0.0부터 앱 엔진이 Electron에서 Tauri(Rust + WebView2)로 바뀌었다. 설치 파일이 약 120 MB에서 몇 MB로 줄었다. 화면과 기능은 같다.
 > 0.8.0부터는 데스크톱 앱만 나온다. VS Code 확장(`.vsix`)은 0.7.1이 마지막이다. 확장에 있던 기능(코드 편집, 자동 완성, 오류 표시)은 앱의 **코드** 탭으로 옮겼다.
 
 ## 동작 방식
@@ -83,10 +84,13 @@ my-theme.t3theme.css  (+ assets/)  ──고칠 때마다──▶  ~/.t3/userda
 
 ### 앱 실행
 ```
-npm install          # 처음 한 번: Electron(개발용)과 Monaco 설치
-node studio.js my-theme.t3theme.css
+npm install          # 처음 한 번: Tauri CLI와 Monaco 설치 (Rust 툴체인도 필요)
+npm run app -- my-theme.t3theme.css      # 데스크톱 앱 (개발 빌드)
+npm run studio                           # 창 없이 서버만 켜고 기본 브라우저로 연다
 ```
-디자이너가 자체 창과 작업 표시줄 아이콘이 있는 **데스크톱 앱**(Electron)으로 열린다. Electron이 없으면 기본 브라우저로 열린다.
+디자이너가 자체 창과 작업 표시줄 아이콘이 있는 **데스크톱 앱**(Tauri, WebView2)으로 열린다. 설치한 앱에서는 `T3 Theme Studio.exe --browser`로 브라우저 모드를 쓸 수 있다.
+
+실행에 필요한 것: Windows 10/11과 Microsoft Edge WebView2 런타임(Windows 11과 최신 Windows 10에는 이미 들어 있다. 없으면 설치 파일이 받아 준다).
 
 앱은 **홈 화면**(작은 파일 관리자)으로 시작하고, 여는 테마마다 제목 표시줄에 **탭**이 하나씩 생긴다. Figma와 같은 방식이다.
 - **최근 파일**: 이 앱에서 열었던 테마, 최근 순
@@ -109,19 +113,21 @@ node studio.js my-theme.t3theme.css
 
 디자이너 서버는 앱 안에서 돌고, 127.0.0.1에서만 임의 토큰을 붙여서 열린다.
 옵션: `--themes-dir DIR`, `--work-dir DIR`(새 테마를 만들 곳, 기본 `~/T3Themes`), `--state-file PATH`(최근 파일 목록), `--port N`, `--cli PATH`(t3 CLI 경로), `--browser`(앱 대신 기본 브라우저), `--no-open`(서버만 켜고 주소 출력)
+창은 시스템 제목 표시줄 없이 탭 줄이 제목 표시줄 역할을 한다. 오른쪽 위 버튼으로 최소화·최대화·닫기를 하고, 탭 줄의 빈 곳을 끌면 창이 움직인다(두 번 누르면 최대화). Windows 11에서는 최대화 버튼에 마우스를 올리면 스냅 레이아웃이 나온다.
 앱에서 Ctrl+Shift+I는 개발자 도구, Ctrl+R은 새로고침이다.
 
 #### Windows 앱 (exe)
 ```
 npm run dist
 ```
-`dist/`에 파일 두 개가 만들어진다.
-- `T3-Theme-Studio-<버전>-portable.exe`: 설치 없이 바로 실행된다. 실행할 때마다 압축을 풀어서 첫 창이 뜨는 데 몇 초 걸린다.
-- `T3-Theme-Studio-Setup-<버전>.exe`: 사용자별로 설치된다(관리자 권한이 필요 없다). 시작 메뉴와 바탕화면 바로가기가 생기고, portable보다 빨리 켜진다. 새 버전이 나오면 새 Setup을 실행해서 덮어 설치한다.
+`dist/`에 파일이 만들어진다(빌드에는 Rust 툴체인이 필요하다).
+- `T3-Theme-Studio-<버전>-portable.exe`: 설치 없이 바로 실행되는 단독 exe다(Monaco도 안에 들어 있다).
+- `T3-Theme-Studio-Setup-<버전>.exe`: 사용자별로 설치된다(관리자 권한이 필요 없다). 시작 메뉴 바로가기가 생긴다. 새 버전이 나오면 새 Setup을 실행해서 덮어 설치한다. 0.8 이하(Electron) 버전이 깔려 있으면 설치할 때 그것을 먼저 지운다. 최근 파일 목록은 그대로 남고, 탭별 화면 상태(패널 크기 등)는 한 번 초기화된다.
+- `latest.json`: 나중에 붙일 자동 업데이트용 정보
 
-둘 다 실행하는 PC에 Node나 npm이 필요 없다. exe에 `.t3theme.css` 파일을 끌어다 놓거나 인자로 넘길 수 있고, `studio.js`와 같은 옵션을 쓴다. 코드 서명이 없어서 처음 실행할 때 Windows SmartScreen 경고가 뜰 수 있다(추가 정보 → 실행). `npm run dist:dir`은 압축하지 않은 폴더(`dist/win-unpacked`)만 만들어서 확인할 때 더 빠르다.
+둘 다 실행하는 PC에 Node나 npm이 필요 없다. exe에 `.t3theme.css` 파일을 끌어다 놓거나 인자로 넘길 수 있고, `studio.js`와 같은 옵션을 쓴다. 코드 서명이 없어서 처음 실행할 때 Windows SmartScreen 경고가 뜰 수 있다(추가 정보 → 실행). `npm run dist:dir`은 설치 파일 없이 exe만 만든다.
 
-아이콘: 원본은 `media/icon.svg`(32px 이하는 `icon-small.svg`)다. PNG와 ICO는 `npm run build:icons`로 다시 만든다.
+아이콘: 원본은 `media/icon.svg`(32px 이하는 `icon-small.svg`)다. PNG와 ICO는 `npm run build:icons`로 다시 만든다(그때만 Electron을 임시로 받는다). 결과는 `src-tauri/icons/`에도 복사된다.
 
 ## 앱이 지키는 규칙
 - `@id`: 영문 소문자, 숫자, 하이픈만 쓸 수 있다. 내장 테마 이름은 쓸 수 없다.
@@ -138,9 +144,9 @@ npm run release
 ```
 1. 테스트를 돌리고, `main`과 `v<버전>` 태그를 GitHub에 푸시한다.
 2. GitHub Actions(`.github/workflows/release.yml`)가 Windows에서 테스트하고 설치형 exe와 portable exe를 빌드해서 GitHub Release `v<버전>`에 올린다. 스크립트는 이 과정이 끝날 때까지 지켜본다.
-3. 홈서버는 5분마다 새 Release가 있는지 확인하고, 있으면 설치형 exe와 `latest.yml`을 받아 온다(`tools/homesrv-pull.sh`, cron). portable exe는 GitHub에만 있다.
+3. 홈서버는 5분마다 새 Release가 있는지 확인하고, 있으면 설치형 exe와 `latest.json`을 받아 온다(`tools/homesrv-pull.sh`, cron). portable exe는 GitHub에만 있다.
 4. 홈서버에는 최신 3개 버전만 남기고 오래된 것은 지운다(서버 디스크가 작다).
 
-먼저 `package.json`의 `version`을 올리고 커밋한다(Semantic Versioning). 옵션: `--no-test`(로컬 테스트 건너뛰기), `--no-watch`(Actions를 기다리지 않기). Actions 탭에서 **Run workflow**를 누르면 배포 없이 빌드만 확인할 수 있다.
+먼저 `package.json`과 `src-tauri/Cargo.toml`의 `version`을 같은 값으로 올리고 커밋한다(Semantic Versioning). 옵션: `--no-test`(로컬 테스트 건너뛰기), `--no-watch`(Actions를 기다리지 않기). Actions 탭에서 **Run workflow**를 누르면 배포 없이 빌드만 확인할 수 있다.
 
-홈서버의 파일은 **http://mirror.example:3300/** 에서 받을 수 있다(Tailscale로 연결된 기기에서만). 서버의 Caddy 컨테이너가 열어 주고, 설정은 서버의 `~/t3-theme-studio/compose.yml`에 있다(그 폴더에서 `docker compose up -d`). 빌드에는 업데이트 주소가 이미 들어 있어서(`package.json`의 `build.publish`), 나중에 앱 자동 업데이트를 붙여도 서버는 손댈 필요가 없다.
+홈서버의 파일은 **http://mirror.example:3300/** 에서 받을 수 있다(Tailscale로 연결된 기기에서만). 서버의 Caddy 컨테이너가 열어 주고, 설정은 서버의 `~/t3-theme-studio/compose.yml`에 있다(그 폴더에서 `docker compose up -d`). `latest.json`의 다운로드 주소도 이 서버를 가리킨다. 자동 업데이트(Tauri updater)를 붙일 때는 서명 키를 만들어 Actions 비밀 값에 넣어야 한다.
