@@ -47,6 +47,10 @@ tauri-plugin-dialog = { version = "2", optional = true }
 tauri-plugin-opener = { version = "2", optional = true }
 tauri-plugin-single-instance = { version = "2", optional = true }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# notify has no file watcher on macOS without a backend feature (the shared entry turns the defaults off)
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+
 [target.'cfg(windows)'.dependencies]
 # Windows 11 snap layouts on the custom maximize button
 tauri-plugin-snap-layout = { version = "1", optional = true }
