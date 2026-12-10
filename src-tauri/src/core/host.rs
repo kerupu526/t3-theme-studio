@@ -401,8 +401,9 @@ pub fn remove_background(themes_dir: &Path, id: &str) {
 
 const CLI_MISSING: &str = "t3 CLI를 찾지 못했습니다 (~/.t3/bin/t3.cmd). T3 Code를 한 번 실행해 주세요.";
 
-/// Runs the t3 CLI (`cli`, or [`default_cli`] when `None`). Ok(trimmed stdout+stderr), or Err with the
-/// first output line mentioning "Error"/"error" (else all output, else the spawn/exit error).
+/// Runs the t3 CLI (`cli`, or [`default_cli`] when `None`). Ok(trimmed stdout+stderr), or Err with a message for
+/// the user (it goes into a toast as it is): the CLI's own error line (its first output line mentioning
+/// "Error"/"error", else all output) after a Korean lead-in, or what went wrong starting it.
 pub async fn run_cli(args: &[&str], cli: Option<&Path>) -> Result<String, String> {
     let cli = match cli {
         Some(p) => p.to_path_buf(),
@@ -426,15 +427,24 @@ pub async fn run_cli(args: &[&str], cli: Option<&Path>) -> Result<String, String
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
-    let child = cmd.spawn().map_err(|e| format!("Error: spawn {s}: {e}"))?;
+    let child = cmd.spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            format!("t3 CLI를 찾지 못했습니다 ({s}). T3 Code를 한 번 실행해 주세요.")
+        } else {
+            format!("t3 CLI를 실행하지 못했습니다: {e}")
+        }
+    })?;
     let (out, err) = match tokio::time::timeout(Duration::from_secs(60), child.wait_with_output()).await {
         Ok(Ok(o)) => {
             let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-            let err = (!o.status.success()).then(|| format!("Error: Command failed ({})", o.status));
+            let err = (!o.status.success()).then(|| match o.status.code() {
+                Some(c) => format!("t3 CLI가 실패했습니다 (종료 코드 {c})"),
+                None => "t3 CLI가 실패했습니다".to_string(),
+            });
             (text, err)
         }
-        Ok(Err(e)) => (String::new(), Some(format!("Error: {e}"))),
-        Err(_) => (String::new(), Some("Error: Command timed out".to_string())),
+        Ok(Err(e)) => (String::new(), Some(format!("t3 CLI를 실행하지 못했습니다: {e}"))),
+        Err(_) => (String::new(), Some("t3 CLI가 60초 안에 끝나지 않았습니다".to_string())),
     };
     let out = js_trim(&out).to_string();
     match err {
@@ -442,8 +452,8 @@ pub async fn run_cli(args: &[&str], cli: Option<&Path>) -> Result<String, String
         Some(e) => Err(out
             .split('\n')
             .find(|l| l.contains("Error") || l.contains("error"))
-            .map(str::to_string)
-            .unwrap_or_else(|| if out.is_empty() { e } else { out.clone() })),
+            .map(|l| format!("T3 Code가 오류를 알렸습니다: {l}"))
+            .unwrap_or_else(|| if out.is_empty() { e } else { format!("T3 Code가 오류를 알렸습니다: {out}") })),
     }
 }
 

@@ -347,9 +347,11 @@
     renderDockTabs();
   }
 
+  const FILE_TEXT = new Set(["init", "model", "text"]);
   listeners.push((m) => {
     if (m.reqId && pending.has(m.reqId)) { pending.get(m.reqId)(m); pending.delete(m.reqId); }
-    if (typeof m.text === "string") { S.text = m.text; if (codeEd) codeEd.setText(m.text); }
+    // only these carry the file's text; a toast's "text" is its message and once ended up in the code tab
+    if (FILE_TEXT.has(m.type) && typeof m.text === "string") { S.text = m.text; if (codeEd) codeEd.setText(m.text); }
     switch (m.type) {
       case "init":
         S.model = m.model; S.assets = m.assets || []; S.bgUrl = m.bgUrl || null; S.assetBase = m.assetBase || S.assetBase; S.fileName = m.fileName || ""; S.t3CssUrl = m.t3CssUrl || null; S.t3Prefs = m.t3Prefs || null;
