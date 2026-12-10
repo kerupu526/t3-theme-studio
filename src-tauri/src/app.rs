@@ -3,11 +3,12 @@
 //! window buttons in shell.js.
 use crate::Args;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use t3studio::server::hub::BoxFut;
 use t3studio::server::{start_hub, HubHandle, Hooks, Options};
-use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::webview::{NewWindowFeatures, NewWindowResponse};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
@@ -81,6 +82,75 @@ fn tune_webview(w: &tauri::WebviewWindow) {
 #[cfg(not(windows))]
 fn tune_webview(_w: &tauri::WebviewWindow) {}
 
+static PANELS: AtomicUsize = AtomicUsize::new(0);
+
+/// A designer tab (code, problems) popped out into a window of its own. It's the page's own `window.open`,
+/// so the new webview shares the main one's WebView2 environment (and its BroadcastChannel), and gets a
+/// normal title bar.
+fn panel_window(app: &AppHandle, origin: &str, url: &tauri::Url, features: NewWindowFeatures, no_focus: bool) -> Option<WebviewWindow> {
+    let label = format!("panel-{}", PANELS.fetch_add(1, Ordering::Relaxed));
+    let nav_app = app.clone();
+    let nav_origin = origin.to_string();
+    let new_app = app.clone();
+    // where to put it comes in the URL (?at=x,y, screen CSS px), not as window.open's left/top: WebView2 hands
+    // those over unsigned, and a negative one (a monitor left of the main one) overflows in tao
+    let at = url.query_pairs().find(|(k, _)| k == "at").and_then(|(_, v)| {
+        let (x, y) = v.split_once(",")?;
+        Some(tauri::LogicalPosition::new(x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))
+    });
+    let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::External("about:blank".parse().ok()?))
+        .window_features(features)
+        .title("T3 Theme Studio")
+        .min_inner_size(360.0, 240.0)
+        .theme(Some(tauri::Theme::Dark))
+        .background_color(tauri::window::Color(0x2c, 0x2c, 0x2c, 0xff))
+        .devtools(true)
+        .disable_drag_drop_handler()
+        .on_document_title_changed(|w, t| {
+            let _ = w.set_title(&t);
+        })
+        .on_navigation(move |u| {
+            let o = format!("{}://{}", u.scheme(), u.authority());
+            if o == nav_origin || u.scheme() == "about" {
+                return true;
+            }
+            if u.scheme() == "https" {
+                let _ = nav_app.opener().open_url(u.as_str(), None::<&str>);
+            }
+            false
+        })
+        .on_new_window(move |u, _| {
+            if u.scheme() == "https" {
+                let _ = new_app.opener().open_url(u.as_str(), None::<&str>);
+            }
+            NewWindowResponse::Deny
+        });
+    if no_focus {
+        b = b.focused(false).visible(false).skip_taskbar(true);
+    }
+    let w = b.build().ok()?;
+    if no_focus {
+        let _ = w.set_position(tauri::LogicalPosition::new(-3000.0, 100.0));
+        let _ = w.show();
+    } else if let Some(p) = at {
+        let _ = w.set_position(p);
+    }
+    tune_webview(&w);
+    // the close button lets the page hand its tab back to the designer first (it then closes itself);
+    // pressing it again closes the window regardless
+    let asked = Arc::new(AtomicBool::new(false));
+    let w2 = w.clone();
+    w.on_window_event(move |e| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+            if !asked.swap(true, Ordering::Relaxed) {
+                api.prevent_close();
+                let _ = w2.eval("window.__t3panelClose ? window.__t3panelClose() : window.close()");
+            }
+        }
+    });
+    Some(w)
+}
+
 fn open_files_in_tabs(app: &AppHandle, files: &[PathBuf]) {
     let Some(w) = app.get_webview_window("main") else { return };
     if w.is_minimized().unwrap_or(false) {
@@ -139,6 +209,7 @@ pub fn run(a: Args) {
             let nav_app = handle.clone();
             let nav_origin = origin.clone();
             let new_app = handle.clone();
+            let new_origin = origin.clone();
             let no_focus = a.no_focus;
             let mut wb = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("T3 Theme Studio")
@@ -160,13 +231,23 @@ pub fn run(a: Args) {
                     }
                     false
                 })
-                .on_new_window(move |u, _| {
+                .on_new_window(move |u, features| {
+                    let o = format!("{}://{}", u.scheme(), u.authority());
+                    // a designer tab popped out into its own window (window.open from the designer)
+                    if o == new_origin && u.query_pairs().any(|(k, _)| k == "panel") {
+                        if let Some(w) = panel_window(&new_app, &new_origin, &u, features, no_focus) {
+                            return NewWindowResponse::Create { window: w };
+                        }
+                        return NewWindowResponse::Deny;
+                    }
                     if u.scheme() == "https" {
                         let _ = new_app.opener().open_url(u.as_str(), None::<&str>);
                     }
                     NewWindowResponse::Deny
                 });
-            wb = if no_focus { wb.focused(false).visible(true).skip_taskbar(true).position(-3000.0, 0.0) } else { wb.visible(false) };
+            // tests: off screen and never focused. The builder's position isn't applied here, so the window starts
+            // hidden, is moved, then shown without activation (tao keeps "don't focus" for later shows)
+            wb = if no_focus { wb.focused(false).visible(false).skip_taskbar(true) } else { wb.visible(false) };
             let w = wb
                 .on_page_load(move |w, p| {
                     if matches!(p.event(), tauri::webview::PageLoadEvent::Finished) && !no_focus && !w.is_visible().unwrap_or(true) {
@@ -175,7 +256,22 @@ pub fn run(a: Args) {
                     }
                 })
                 .build()?;
+            if no_focus {
+                let _ = w.set_position(tauri::LogicalPosition::new(-3000.0, 0.0));
+                let _ = w.show();
+            }
             tune_webview(&w);
+            // panel windows belong to the main one: they go when it goes
+            let close_app = handle.clone();
+            w.on_window_event(move |e| {
+                if let tauri::WindowEvent::Destroyed = e {
+                    for (label, pw) in close_app.webview_windows() {
+                        if label != "main" {
+                            let _ = pw.destroy();
+                        }
+                    }
+                }
+            });
             Ok(())
         })
         .build(tauri::generate_context!())
