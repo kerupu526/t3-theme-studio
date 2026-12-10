@@ -22,20 +22,22 @@ get() { # get <accept> <url> [curl args…]
 rel=$(get application/vnd.github+json "https://api.github.com/repos/$REPO/releases/latest")
 tag=$(printf '%s' "$rel" | jq -r .tag_name)
 v=${tag#v}
-if [ -f "$DIR/latest.yml" ] && grep -qx "version: $v" "$DIR/latest.yml"; then exit 0; fi
+# 1.0+ (Tauri) publishes latest.json; 0.x (Electron) published latest.yml + a blockmap
+if [ -f "$DIR/latest.json" ] && [ "$(jq -r .version "$DIR/latest.json")" = "$v" ]; then exit 0; fi
 
 tmp=$(mktemp -d "$BASE/.pull.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-for f in "T3-Theme-Studio-Setup-$v.exe" "T3-Theme-Studio-Setup-$v.exe.blockmap" latest.yml; do
+for f in "T3-Theme-Studio-Setup-$v.exe" latest.json; do
   id=$(printf '%s' "$rel" | jq -r --arg n "$f" '.assets[] | select(.name == $n) | .id')
   if [ -z "$id" ]; then echo "$(date '+%F %T') $tag: $f 아직 없음"; exit 0; fi
   get application/octet-stream "https://api.github.com/repos/$REPO/releases/assets/$id" -o "$tmp/$f"
 done
-grep -qx "version: $v" "$tmp/latest.yml" || { echo "$(date '+%F %T') $tag: latest.yml 버전이 달라요"; exit 1; }
+[ "$(jq -r .version "$tmp/latest.json")" = "$v" ] || { echo "$(date '+%F %T') $tag: latest.json 버전이 달라요"; exit 1; }
 
 mkdir -p "$DIR"
-mv "$tmp/T3-Theme-Studio-Setup-$v.exe" "$tmp/T3-Theme-Studio-Setup-$v.exe.blockmap" "$DIR/"
-mv "$tmp/latest.yml" "$DIR/latest.yml" # last, so a reader never sees a version whose files aren't there yet
+mv "$tmp/T3-Theme-Studio-Setup-$v.exe" "$DIR/"
+rm -f "$DIR/latest.yml"
+mv "$tmp/latest.json" "$DIR/latest.json" # last, so a reader never sees a version whose files aren't there yet
 
 # keep the newest KEEP versions (by semver in the file names)
 cd "$DIR"

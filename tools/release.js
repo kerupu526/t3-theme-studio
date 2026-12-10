@@ -8,7 +8,7 @@
 //   npm run release -- --no-test   skip the local tests (Actions runs them anyway)
 //   npm run release -- --no-watch  don't wait for the Actions run
 //
-// Bump "version" in package.json and commit before running this.
+// Bump "version" in package.json and src-tauri/Cargo.toml (same value) and commit before running this.
 const { execFileSync } = require("child_process");
 const path = require("path");
 
@@ -25,6 +25,7 @@ if (out("git", ["branch", "--show-current"]) !== "main") fail("main 브랜치에
 if (out("git", ["rev-parse", "-q", "--verify", `refs/tags/${tag}`])) fail(`${tag} 태그가 이미 있어요. package.json의 version을 올리세요.`);
 if (out("git", ["ls-remote", "--tags", "origin", tag])) fail(`GitHub에 ${tag} 태그가 이미 있어요. package.json의 version을 올리세요.`);
 
+run(process.execPath, ["tools/check-version.js"]); // package.json = src-tauri/Cargo.toml
 if (!has("--no-test")) run("npm", ["test"], process.platform === "win32");
 
 run("git", ["push", "origin", "main"]);

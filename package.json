@@ -2,7 +2,7 @@
   "name": "t3-theme-studio",
   "displayName": "T3 Theme Studio",
   "description": "Figma-style designer for T3 Code themes, with a built-in code editor. Click elements, style them, drop in images and fonts (auto-inlined), and watch T3 Code update live.",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "icon": "media/icon.png",
   "license": "MIT",
   "keywords": [
@@ -12,79 +12,20 @@
     "css",
     "designer"
   ],
-  "main": "app/main.js",
   "devDependencies": {
-    "electron": "^45.6.2",
-    "electron-builder": "^26.18.0"
+    "@tauri-apps/cli": "^2.13.0"
   },
   "scripts": {
-    "studio": "node studio.js",
-    "app": "electron app/main.js",
-    "build:icons": "electron tools/build-icons.js",
-    "test": "node test/roundtrip.js",
-    "dist": "electron-builder --win --publish never",
-    "dist:dir": "electron-builder --win --dir --publish never",
+    "studio": "cargo run --manifest-path src-tauri/Cargo.toml --no-default-features -- --browser",
+    "app": "cargo run --manifest-path src-tauri/Cargo.toml --",
+    "build:data": "node tools/build-data.js",
+    "build:icons": "npx -y electron@45 tools/build-icons.js && node -e \"for (const f of ['icon.ico', 'icon.png']) require('fs').copyFileSync('media/' + f, 'src-tauri/icons/' + f)\"",
+    "test": "node test/model.js && node tools/build-data.js --check && node tools/check-version.js && cargo test --manifest-path src-tauri/Cargo.toml --no-default-features",
+    "dist": "tauri build && node tools/collect-dist.js",
+    "dist:dir": "tauri build --no-bundle && node tools/collect-dist.js",
     "release": "node tools/release.js"
   },
   "author": "kerupu526",
-  "build": {
-    "appId": "kerupu526.t3-theme-studio",
-    "productName": "T3 Theme Studio",
-    "copyright": "MIT License",
-    "extraMetadata": {
-      "main": "app/main.js"
-    },
-    "directories": {
-      "output": "dist",
-      "buildResources": "media"
-    },
-    "files": [
-      "app/**",
-      "lib/**",
-      "media/**",
-      "package.json",
-      "LICENSE",
-      "!node_modules/monaco-editor/{esm,dev,min-maps}/**",
-      "!node_modules/monaco-editor/min/vs/language/{html,json,typescript}/**",
-      "!node_modules/monaco-editor/min/vs/basic-languages/!(css)/**"
-    ],
-    "asar": true,
-    "win": {
-      "icon": "media/icon.ico",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "T3 Theme Studio",
-      "artifactName": "T3-Theme-Studio-Setup-${version}.${ext}"
-    },
-    "portable": {
-      "artifactName": "T3-Theme-Studio-${version}-portable.${ext}"
-    },
-    "publish": [
-      {
-        "provider": "generic",
-        "url": "http://mirror.example:3300/"
-      }
-    ]
-  },
   "repository": {
     "type": "git",
     "url": "https://github.com/kerupu526/t3-theme-studio.git"
