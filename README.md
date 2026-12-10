@@ -132,15 +132,15 @@ npm run dist
 - 터미널 글자, 파일 트리, diff 내부는 CSS로 못 바꿔요. 이건 색 역할로 바꾸세요.
 
 ## 배포
-배포 파일은 홈서버와 GitHub Release 두 곳에 올려요. 명령 하나로 끝나요(GitHub Actions는 안 써요).
+배포 파일은 GitHub Release와 홈서버 두 곳에 있어요. 이 PC는 태그만 올리고, 빌드와 업로드는 GitHub Actions와 홈서버가 해요.
 ```
 npm run release
 ```
-1. 테스트를 돌리고, 설치형 exe와 portable exe를 빌드해요.
-2. SSH로 `homesrv:~/t3-theme-studio/releases/`에 설치형 exe를 복사해요(`latest.yml`은 맨 마지막에). portable exe는 GitHub에만 올려요(홈서버 업로드가 느려서요).
-3. 서버에는 최신 3개 버전만 남기고 오래된 건 지워요(서버 디스크가 작아서요).
-4. 같은 파일을 `gh`로 GitHub Release `v<버전>`에 올려요. Release가 없으면 만들고, 이미 있으면 파일만 덮어써요.
+1. 테스트를 돌리고, `main`과 `v<버전>` 태그를 GitHub에 푸시해요.
+2. GitHub Actions(`.github/workflows/release.yml`)가 Windows에서 테스트하고 설치형 exe와 portable exe를 빌드해서 GitHub Release `v<버전>`에 올려요. 스크립트는 이 과정이 끝날 때까지 지켜봐요.
+3. 홈서버는 5분마다 새 Release가 있는지 보고, 있으면 설치형 exe와 `latest.yml`을 받아 와요(`tools/homesrv-pull.sh`, cron). portable exe는 GitHub에만 있어요.
+4. 홈서버에는 최신 3개 버전만 남기고 오래된 건 지워요(서버 디스크가 작아서요).
 
-먼저 `package.json`의 `version`을 올리세요. 옵션: `--no-build`(이미 `dist/`에 빌드해 둔 걸 올리기만), `--no-home`(GitHub에만), `--no-github`(홈서버에만). 예: `npm run release -- --no-build --no-home`
+먼저 `package.json`의 `version`을 올리고 커밋하세요(Semantic Versioning). 옵션: `--no-test`(로컬 테스트 건너뛰기), `--no-watch`(Actions를 기다리지 않기). Actions 탭에서 **Run workflow**를 누르면 배포 없이 빌드만 확인할 수 있어요.
 
 올린 파일은 **http://mirror.example:3300/** 에서 받을 수 있어요(Tailscale 연결된 기기에서만). 서버의 Caddy 컨테이너가 열어 주고, 설정은 서버의 `~/t3-theme-studio/compose.yml`에 있어요(그 폴더에서 `docker compose up -d`). 빌드에는 이미 업데이트 주소가 들어 있어서(`package.json`의 `build.publish`), 나중에 앱 자동 업데이트를 붙여도 서버는 손댈 필요가 없어요.
