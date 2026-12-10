@@ -24,6 +24,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* an element marked hidden is never drawn, even when its class sets display (the tooltip stayed on screen) */
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 11px/16px var(--font); -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: default; }
