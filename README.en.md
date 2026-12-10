@@ -82,10 +82,13 @@ File structure: header (`@id`, `@name`, `@appearance`) → color blocks → `@de
 
 ### Running the app
 ```
-npm install          # once: installs Electron (dev) and Monaco
-node studio.js my-theme.t3theme.css
+npm install          # once: Tauri CLI and Monaco (a Rust toolchain is needed too)
+npm run app -- my-theme.t3theme.css      # desktop app (dev build)
+npm run studio                           # server only, opens your default browser
 ```
-The designer opens as a **desktop app** (Electron) with its own window and taskbar icon. If Electron isn't installed, it opens in your default browser instead.
+Since 1.0.0 the app runs on Tauri (Rust + WebView2) instead of Electron; the installer went from ~120 MB to a few MB. It opens as a **desktop app** with its own window and taskbar icon; an installed app also takes `--browser`.
+
+Requirements: Windows 10/11 with the Microsoft Edge WebView2 runtime (built into Windows 11 and current Windows 10; the installer fetches it when missing).
 
 The app starts on a **home screen** (a small file manager), and every theme you open gets its own **tab** in the title bar, like Figma.
 - **Recent files**: themes you opened in the app, newest first.
@@ -108,19 +111,21 @@ Opening a second copy of the app (or dragging a file onto the exe) opens the fil
 
 The designer server runs inside the app and listens on 127.0.0.1 only, behind a random token. Edits to the same file from another editor sync both ways.
 Options: `--themes-dir DIR`, `--work-dir DIR` (where new themes go; default `~/T3Themes`), `--state-file PATH` (recent-files list), `--port N`, `--cli PATH` (path to the t3 CLI), `--browser` (default browser instead of the app), `--no-open` (server only; prints the URL).
+The window has no system title bar: the tab strip is the title bar, with minimize/maximize/close at the top right. Drag an empty part of the strip to move the window (double-click maximizes). On Windows 11, hovering the maximize button shows snap layouts.
 In the app, Ctrl+Shift+I opens DevTools and Ctrl+R reloads.
 
 #### Windows app (exe)
 ```
 npm run dist
 ```
-Builds two files into `dist/`:
-- `T3-Theme-Studio-<version>-portable.exe`: runs directly with nothing to install. It unpacks itself on every launch, so the first window takes a few seconds.
-- `T3-Theme-Studio-Setup-<version>.exe`: installs per user (no admin), with Start menu and desktop shortcuts. Starts faster than the portable exe.
+Builds into `dist/` (needs a Rust toolchain):
+- `T3-Theme-Studio-<version>-portable.exe`: a single standalone exe (Monaco included).
+- `T3-Theme-Studio-Setup-<version>.exe`: installs per user (no admin) with a Start menu shortcut. If 0.8 or older (Electron) is installed, it is removed first; the recent-files list stays, per-tab UI state (panel sizes etc.) resets once.
+- `latest.json`: update info for a future in-app updater.
 
-Neither needs Node or npm on the machine that runs it. You can drag a `.t3theme.css` file onto the exe, or pass it as an argument; the same options as `studio.js` work. The exe isn't code-signed, so Windows SmartScreen may warn on first launch (More info → Run anyway). `npm run dist:dir` builds an unpacked folder only (`dist/win-unpacked`), which is quicker for testing.
+Neither needs Node or npm on the machine that runs it. You can drag a `.t3theme.css` file onto the exe, or pass it as an argument; the same options as above work. The exe isn't code-signed, so Windows SmartScreen may warn on first launch (More info → Run anyway). `npm run dist:dir` builds the exe without the installer.
 
-Icon: `media/icon.svg` (and `icon-small.svg` for 32px and below) is the source. Rebuild the PNG/ICO with `npm run build:icons`.
+Icon: `media/icon.svg` (and `icon-small.svg` for 32px and below) is the source. Rebuild the PNG/ICO with `npm run build:icons` (fetches Electron just for that); they are copied to `src-tauri/icons/` too.
 
 ## Rules enforced by the app
 - `@id`: lowercase letters, digits, and hyphens only; built-in theme names aren't allowed.
@@ -137,9 +142,9 @@ npm run release
 ```
 1. Runs the tests and pushes `main` and the `v<version>` tag.
 2. GitHub Actions (`.github/workflows/release.yml`) tests and builds the installer and the portable exe on Windows and publishes the GitHub Release `v<version>`. The script follows the run until it finishes.
-3. Every 5 minutes the home server checks for a new release and downloads the installer and `latest.yml` (`tools/homesrv-pull.sh`, cron). The portable exe stays on GitHub only.
+3. Every 5 minutes the home server checks for a new release and downloads the installer and `latest.json` (`tools/homesrv-pull.sh`, cron). The portable exe stays on GitHub only.
 4. The home server keeps the newest 3 versions (the disk is small).
 
-Bump `version` in `package.json` and commit first (Semantic Versioning). Options: `--no-test` (skip the local tests), `--no-watch` (don't wait for Actions). **Run workflow** in the Actions tab builds without publishing.
+Bump `version` in `package.json` and `src-tauri/Cargo.toml` (same value) and commit first (Semantic Versioning). Options: `--no-test` (skip the local tests), `--no-watch` (don't wait for Actions). **Run workflow** in the Actions tab builds without publishing.
 
-The files are served at **http://mirror.example:3300/** (Tailscale only) by a Caddy container: `~/t3-theme-studio/compose.yml` on the server (`docker compose up -d` in that folder). Builds already carry the update address (`build.publish` in `package.json`), so an in-app updater can be added later without changing the server.
+The files are served at **http://mirror.example:3300/** (Tailscale only) by a Caddy container: `~/t3-theme-studio/compose.yml` on the server (`docker compose up -d` in that folder). `latest.json` points at this server too. An in-app updater (Tauri updater) needs a signing key stored as an Actions secret.
