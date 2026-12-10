@@ -82,7 +82,7 @@ File structure: header (`@id`, `@name`, `@appearance`) → color blocks → `@de
 
 ### Running the app
 ```
-npm install          # once: installs Electron (dev dependency)
+npm install          # once: installs Electron (dev) and Monaco
 node studio.js my-theme.t3theme.css
 ```
 The designer opens as a **desktop app** (Electron) with its own window and taskbar icon. If Electron isn't installed, it opens in your default browser instead.
@@ -126,7 +126,7 @@ Icon: `media/icon.svg` (and `icon-small.svg` for 32px and below) is the source. 
 - `@id`: lowercase letters, digits, and hyphens only; built-in theme names aren't allowed.
 - Color roles take literal colors only (`#hex`, `rgb()`, `oklch()`…).
 - Blocked: `@import`, `image-set()`, `src()`, and external `url()` (use `assets/` instead).
-- Total CSS (after asset inlining) is capped at 100,000 chars. A theme file is at most about 600 KB, and the app loads at most 32 themes.
+- Total CSS (after asset inlining) is capped at 100,000 chars. A theme file is at most about 600 KB, and T3 Code loads at most 32 themes.
   → Use small SVG/WebP images and subset fonts with unused glyphs removed. Put large photos in the **theme background image** instead.
 - The terminal text, file tree, and diff internals can't be changed with CSS; use color roles for those.
 
