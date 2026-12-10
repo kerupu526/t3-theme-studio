@@ -86,4 +86,46 @@ for (const m of ["dark", "light"]) for (const p of D.PRESETS[m]) {
 const prev = fs.readFileSync(path.join(__dirname, "..", "media", "t3-preview.json"), "utf8");
 assert.ok(!/DESKTOP-|kerupu|<script|contenteditable="true"/i.test(prev), "preview snapshot not sanitized");
 assert.ok(!/(?:src|href)=\\?"https?:/i.test(prev), "remote url in preview snapshot");
-console.log("all round-trip tests passed; inlined css chars:", b4.stats.cssChars);
+
+// 6. servers (temp folders and a missing CLI only: never the real T3 Code)
+(async () => {
+  const { startStudio } = require("../lib/server");
+  const { startHub } = require("../lib/hub");
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "t3ts-srv-"))); // long path: fs.watch asserts on 8.3 names
+  const themesDir = path.join(tmp, "themes"), cli = path.join(tmp, "no-t3.exe");
+  const src = path.join(tmp, "neon.t3theme.css");
+  fs.writeFileSync(src, t1);
+  const st = await startStudio({ file: src, themesDir, cli, port: 0 });
+  try {
+    const u = new URL(st.url), token = u.searchParams.get("t");
+    const post = (p, body) => fetch(new URL(p, u.origin), { method: "POST", headers: { "Content-Type": "application/json", "X-Token": token }, body: JSON.stringify(body) });
+    // the code panel writes the whole file and republishes it
+    const edited = t1.replace("@name Neon", "@name Neon Two");
+    const r = await post("/api/text", { text: edited });
+    assert.strictEqual(r.status, 200);
+    const j = await r.json();
+    assert.strictEqual(j.type, "model");
+    assert.strictEqual(j.text, edited);
+    assert.strictEqual(j.model.meta.name, "Neon Two");
+    assert.strictEqual(fs.readFileSync(src, "utf8"), edited);
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(themesDir, "neon.json"), "utf8")).name, "Neon Two");
+    assert.strictEqual((await post("/api/text", {})).status, 400);
+    // Monaco files are served, nothing outside its folder is
+    const lr = await fetch(new URL(`/f/${token}/monaco/vs/loader.js`, u.origin));
+    assert.strictEqual(lr.status, 200);
+    assert.ok(/javascript/.test(lr.headers.get("content-type")));
+    assert.strictEqual((await fetch(new URL(`/f/${token}/monaco/%2e%2e%2f%2e%2e%2fpackage.json`, u.origin))).status, 404);
+    assert.strictEqual((await fetch(new URL(`/f/bad/monaco/vs/loader.js`, u.origin))).status, 403);
+  } finally { st.close(); }
+
+  // a new theme from the home screen comes with the AI guide
+  const hub = await startHub({ themesDir, workDir: path.join(tmp, "work"), stateFile: path.join(tmp, "recent.json"), cli, port: 47830 });
+  try {
+    const u = new URL(hub.url), token = u.searchParams.get("t");
+    const r = await fetch(new URL("/api/new", u.origin), { method: "POST", headers: { "Content-Type": "application/json", "X-Token": token }, body: JSON.stringify({ name: "밤바다" }) });
+    assert.strictEqual(r.status, 200);
+    assert.ok(fs.existsSync(path.join(tmp, "work", "T3-THEME-GUIDE.md")), "guide not written");
+  } finally { hub.close(); }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log("all round-trip tests passed; inlined css chars:", b4.stats.cssChars);
+})().catch((e) => { console.error(e); process.exit(1); });

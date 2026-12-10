@@ -11,10 +11,10 @@
   const MIN_K = 0.05, MAX_K = 8;
   // desktop app (Electron): the top bar doubles as the window title bar
   const QS = new URLSearchParams(location.search);
-  const SHELL = CFG.mode === "http" ? QS.get("shell") : null;
+  const SHELL = QS.get("shell");
   if (SHELL) document.documentElement.classList.add("shell-app", "shell-" + SHELL);
   // a tab inside the app's tab strip (lib/hub.js): the strip is the title bar, the tab bar tells it our name/state
-  const EMBED = CFG.mode === "http" && QS.get("embed") === "1" && window.parent !== window;
+  const EMBED = QS.get("embed") === "1" && window.parent !== window;
   if (EMBED) document.documentElement.classList.add("embedded");
   const STATE_KEY = "t3ts" + (QS.get("k") ? ":" + QS.get("k") : "");
 
@@ -23,12 +23,7 @@
   const emit = (m) => listeners.forEach((f) => f(m));
   let reqSeq = 0;
   const pending = new Map();
-  const bridge = CFG.mode === "vscode" ? vscodeBridge() : httpBridge();
-  function vscodeBridge() {
-    const api = acquireVsCodeApi();
-    window.addEventListener("message", (e) => emit(e.data));
-    return { send: (m) => api.postMessage(m), getState: () => api.getState() || {}, setState: (s) => api.setState(s) };
-  }
+  const bridge = httpBridge();
   function httpBridge() {
     const HD = { "Content-Type": "application/json", "X-Token": CFG.token };
     const call = async (method, url, body) => {
@@ -42,6 +37,7 @@
     const routes = {
       ready: () => call("GET", "api/state"),
       update: (m) => call("POST", "api/update", { model: m.model }),
+      text: (m) => call("POST", "api/text", { text: m.text }),
       addAsset: (m) => call("POST", "api/asset", m),
       deleteAsset: (m) => call("POST", "api/asset-delete", m),
       setBackground: (m) => call("POST", "api/bg", m),
@@ -50,7 +46,6 @@
       active: () => call("POST", "api/active", {}),
       undo: () => call("POST", "api/undo", {}),
       redo: () => call("POST", "api/redo", {}),
-      openText: async () => ({ type: "toast", text: "독립 창에서는 .t3theme.css 파일을 아무 에디터로 열어 고치면 여기에도 바로 반영돼요" }),
     };
     return {
       send: (m) => {
@@ -73,14 +68,14 @@
     model: null, assets: [], built: null, bgUrl: null, assetBase: CFG.assetBase || "", fileName: "",
     sel: saved.sel || null, selMode: saved.selMode || "all", preview: saved.preview || null,
     leftTab: saved.leftTab || "layers", rightTab: saved.rightTab || "design",
-    drawerTab: saved.drawerTab || "raw", drawerOpen: saved.drawerOpen === true,
+    drawerTab: saved.drawerTab || "code", drawerOpen: saved.drawerOpen === true, drawerH: saved.drawerH || 0, text: "",
     collapsed: new Set(saved.collapsed || []), roleOpen: new Set(saved.roleOpen || ["기본 (Foundation)"]),
     advOpen: !!saved.advOpen, showAbsent: !!saved.showAbsent, tool: "move", layerFilter: "", roleFilter: "", active: undefined,
     status: { kind: "busy", text: "불러오는 중" },
   };
   const persist = () => bridge.setState({
     sel: S.sel, selMode: S.selMode, preview: S.preview, leftTab: S.leftTab, rightTab: S.rightTab, drawerTab: S.drawerTab,
-    drawerOpen: S.drawerOpen, collapsed: [...S.collapsed], roleOpen: [...S.roleOpen], advOpen: S.advOpen, showAbsent: S.showAbsent,
+    drawerOpen: S.drawerOpen, drawerH: S.drawerH, collapsed: [...S.collapsed], roleOpen: [...S.roleOpen], advOpen: S.advOpen, showAbsent: S.showAbsent,
   });
   const mode = () => S.preview || S.model.meta.appearance;
   const modeName = (m) => (m === "dark" ? "다크" : "라이트");
@@ -310,7 +305,7 @@
     lastNote = key;
     try { window.parent.postMessage(note, location.origin); } catch {}
   }
-  if (EMBED) window.__t3studio = { flush: () => { const was = dirty; flush(); return was; } };
+  if (EMBED) window.__t3studio = { flush: () => { const was = dirty; flush(); if (codeEd) codeEd.flush(); return was; } };
   function applyBuilt(b) {
     if (!b) return;
     S.built = b;
@@ -319,14 +314,16 @@
     else if (!dirty) setStatus("ok", /liveSync/.test(b.message || "") ? "저장하면 반영" : "T3 Code와 동기화됨");
     if (S.leftTab === "assets") renderLeftBody();
     if (S.drawerTab === "problems" && S.drawerOpen) renderDrawer();
+    if (codeEd) codeEd.setDiagnostics(b.diagnostics);
     renderDrawerTabs();
   }
 
   listeners.push((m) => {
     if (m.reqId && pending.has(m.reqId)) { pending.get(m.reqId)(m); pending.delete(m.reqId); }
+    if (typeof m.text === "string") { S.text = m.text; if (codeEd) codeEd.setText(m.text); }
     switch (m.type) {
       case "init":
-        S.model = m.model; S.assets = m.assets || []; S.bgUrl = m.bgUrl || null; S.assetBase = m.assetBase || S.assetBase; S.fileName = m.fileName || ""; S.t3CssUrl = m.t3CssUrl || null; S.t3CssText = m.t3CssText || null; S.t3Prefs = m.t3Prefs || null;
+        S.model = m.model; S.assets = m.assets || []; S.bgUrl = m.bgUrl || null; S.assetBase = m.assetBase || S.assetBase; S.fileName = m.fileName || ""; S.t3CssUrl = m.t3CssUrl || null; S.t3Prefs = m.t3Prefs || null;
         if (!S.preview) S.preview = S.model.meta.appearance;
         if ("active" in m) S.active = m.active;
         mountCanvas(); renderAll(); applyBuilt(m.built);
@@ -368,14 +365,14 @@
     catcher = h("div", { class: "catcher", "aria-hidden": "true" });
     viewport = h("div", { class: "viewport", id: "viewport", role: "region", "aria-label": "캔버스. Ctrl+휠로 확대, Space+드래그로 이동" }, frameShadow, stage, overlays, catcher, h("div", { id: "banner" }), h("div", { id: "toolbar" }));
     host.append(viewport);
-    const real = !!((S.t3CssUrl || S.t3CssText) && CFG.t3Preview);
+    const real = !!(S.t3CssUrl && CFG.t3Preview);
     S.realPreview = real;
     if (real) {
       // T3 Code's own stylesheet (read from the local install) + a snapshot of its real markup
       const P = CFG.t3Preview;
       const attrs = Object.entries(P.htmlAttrs || {}).map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
       const styleTag = (s) => `<style>${s.replace(/<\/style/gi, "<\\/style")}</style>`;
-      const t3css = S.t3CssText ? styleTag(S.t3CssText) : `<link rel="stylesheet" href="${esc(S.t3CssUrl)}">`;
+      const t3css = `<link rel="stylesheet" href="${esc(S.t3CssUrl)}">`;
       // index.html's own <style> sits before the app stylesheet (whose body{font-family:var(--font-sans)} must
       // win, or a custom interface font never shows); styles the app injects at runtime come after it
       const boot = (s) => /^html,body,#root\{/.test(s);
@@ -744,7 +741,7 @@
       iconBtn("arrow-forward-up", "다시 실행", () => { flush(); bridge.send({ type: "redo" }); }, { kbd: "Ctrl+Shift+Z" }),
       h("button", { type: "button", id: "status", class: "status " + S.status.kind, "data-tip": "문제 목록 열기", onclick: () => { S.drawerTab = "problems"; S.drawerOpen = true; persist(); renderDrawerTabs(); renderDrawer(); } },
         h("i", { "aria-hidden": "true" }), h("span", {}, S.status.text)),
-      CFG.mode === "vscode" ? h("button", { type: "button", class: "btn ghost", "data-tip": "같은 파일을 코드 에디터로 열어요", onclick: () => bridge.send({ type: "openText" }) }, ic("code", 16), "코드") : null,
+      h("button", { type: "button", class: "btn ghost", "data-tip": "테마 파일 전체를 코드로 보고 고쳐요", "aria-pressed": String(S.drawerOpen && S.drawerTab === "code"), onclick: () => { if (S.drawerOpen && S.drawerTab === "code") { S.drawerOpen = false; persist(); renderDrawerTabs(); renderDrawer(); renderTop(); } else openCode(); } }, ic("code", 16), "코드"),
       apply].filter(Boolean));
     renderBanner();
     notifyShell();
@@ -1529,7 +1526,7 @@
     if (!t || !S.model) return;
     const n = ((S.built && S.built.diagnostics) || []).length;
     t.innerHTML = "";
-    const tl = tabs("drawer", [["raw", "직접 쓴 CSS"], ["out", "생성된 CSS"], ["problems", "문제", n ? h("span", { class: "badge", "aria-label": `${n}개` }, n) : null]], S.drawerOpen ? S.drawerTab : "",
+    const tl = tabs("drawer", [["code", "코드"], ["raw", "직접 쓴 CSS"], ["out", "생성된 CSS"], ["problems", "문제", n ? h("span", { class: "badge", "aria-label": `${n}개` }, n) : null]], S.drawerOpen ? S.drawerTab : "",
       (id) => { S.drawerTab = id; S.drawerOpen = true; persist(); renderDrawerTabs(); renderDrawer(); });
     tl.style.flex = "1";
     tl.querySelectorAll("[role=tab]").forEach((x) => { x.addEventListener("click", () => { if (!S.drawerOpen || x.getAttribute("aria-selected") === "true") { S.drawerTab = x.id.replace("tab-drawer-", ""); S.drawerOpen = true; persist(); renderDrawerTabs(); renderDrawer(); } }); });
@@ -1537,14 +1534,32 @@
     t.append(tl, iconBtn(S.drawerOpen ? "chevron-down" : "chevron-up", S.drawerOpen ? "아래 패널 접기" : "아래 패널 펼치기", () => { S.drawerOpen = !S.drawerOpen; persist(); renderDrawerTabs(); renderDrawer(); }, { fk: "drawer-toggle" }));
   }
   let rawTimer;
+  // the code panel (media/code.js, Monaco) is made once and kept: re-creating it would lose the cursor and undo history
+  let codeEd = null;
+  function codeEditor() {
+    if (!codeEd) {
+      codeEd = window.T3Code({ vsBase: S.assetBase + "monaco/vs", data: DATA, text: S.text, onChange: (text) => request({ type: "text", text }) });
+      if (S.built) codeEd.setDiagnostics(S.built.diagnostics);
+    }
+    return codeEd;
+  }
+  function openCode(offset) {
+    flush();
+    S.drawerTab = "code"; S.drawerOpen = true; persist(); renderDrawerTabs(); renderDrawer(); renderTop();
+    if (offset != null) codeEditor().reveal(offset); else codeEditor().focus();
+  }
   function renderDrawer() {
     const d = $("#drawer"), b = $("#drawerBody");
     if (!d || !S.model) return;
     d.classList.toggle("closed", !S.drawerOpen);
-    b.innerHTML = "";
+    if (S.drawerH) b.style.height = S.drawerH + "px";
     b.setAttribute("aria-labelledby", `tab-drawer-${S.drawerTab}`);
+    if (S.drawerOpen && S.drawerTab === "code" && codeEd && b.firstChild === codeEd.el) return;
+    b.innerHTML = "";
     if (!S.drawerOpen) return;
-    if (S.drawerTab === "raw") {
+    if (S.drawerTab === "code") {
+      b.append(codeEditor().el);
+    } else if (S.drawerTab === "raw") {
       const ta = h("textarea", { spellcheck: "false", "aria-label": "직접 쓴 CSS", placeholder: "/* 여기 쓴 CSS는 그대로 테마에 들어가요. @keyframes, @media, 복잡한 셀렉터 등 */" });
       ta.value = S.model.raw || "";
       ta.addEventListener("input", () => { S.model.raw = ta.value; renderFrameCss(); clearTimeout(rawTimer); rawTimer = setTimeout(() => changed(true), 350); });
@@ -1558,7 +1573,8 @@
       const list = h("div", { class: "problems", role: "list" });
       const ds = (S.built && S.built.diagnostics) || [];
       if (!ds.length) list.append(h("div", { class: "problem", role: "listitem" }, ic("circle-check", 16), "문제가 없어요"));
-      for (const x of ds) list.append(h("div", { class: "problem " + x.severity, role: "listitem" }, ic(x.severity === "error" ? "alert-circle" : "alert-triangle", 16), h("span", {}, h("span", { class: "sr-only" }, x.severity === "error" ? "오류: " : "경고: "), x.message)));
+      for (const x of ds) list.append(h("div", { class: "problem " + x.severity, role: "listitem" }, ic(x.severity === "error" ? "alert-circle" : "alert-triangle", 16), h("span", {}, h("span", { class: "sr-only" }, x.severity === "error" ? "오류: " : "경고: "), x.message),
+        typeof x.start === "number" ? h("button", { type: "button", class: "btn ghost small", onclick: () => openCode(x.start) }, "코드에서 보기") : null));
       b.append(list);
     }
   }
@@ -1598,6 +1614,23 @@
   document.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", () => { if (viewport) viewport.classList.remove("space"); endPan(); });
 
+  /** Drag the drawer's top edge to make the code panel taller or shorter. */
+  function drawerGrip() {
+    const g = h("div", { class: "drawer-grip", role: "separator", "aria-orientation": "horizontal", "aria-label": "아래 패널 높이 조절" });
+    g.addEventListener("pointerdown", (e) => {
+      if (!S.drawerOpen) return;
+      e.preventDefault();
+      g.setPointerCapture(e.pointerId);
+      const b = $("#drawerBody"), y0 = e.clientY, h0 = b.getBoundingClientRect().height;
+      const move = (ev) => { S.drawerH = Math.round(Math.max(100, Math.min(window.innerHeight - 220, h0 + y0 - ev.clientY))); b.style.height = S.drawerH + "px"; };
+      const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); persist(); };
+      g.addEventListener("pointermove", move);
+      g.addEventListener("pointerup", up);
+    });
+    g.addEventListener("dblclick", () => { S.drawerH = 0; $("#drawerBody").style.height = ""; persist(); });
+    return g;
+  }
+
   // ================================================================ boot
   function renderAll() { renderTop(); renderLeft(); renderRight(); renderDrawerTabs(); renderDrawer(); renderToolbar(); drawOverlays(); }
   document.body.innerHTML = "";
@@ -1607,11 +1640,11 @@
       h("nav", { class: "panel left", id: "left", "aria-label": "레이어와 에셋" }),
       h("main", { class: "center" },
         h("div", { id: "canvasHost", style: { flex: "1", minHeight: "0", display: "flex", flexDirection: "column" } }),
-        h("section", { class: "drawer" + (S.drawerOpen ? "" : " closed"), id: "drawer", "aria-label": "CSS와 문제" }, h("div", { class: "tabs", id: "drawerTabs" }), h("div", { class: "body", id: "drawerBody", role: "tabpanel" }))),
+        h("section", { class: "drawer" + (S.drawerOpen ? "" : " closed"), id: "drawer", "aria-label": "코드와 문제" }, drawerGrip(), h("div", { class: "tabs", id: "drawerTabs" }), h("div", { class: "body", id: "drawerBody", role: "tabpanel" }))),
       h("aside", { class: "panel right", id: "right", "aria-label": "속성" })),
     h("datalist", { id: "cssprops" }, ...["transform", "transition", "filter", "outline", "text-shadow", "cursor", "animation", "margin", "gap", "text-transform", "font-style", "text-decoration", "mix-blend-mode", "clip-path", "background-blend-mode", "border-bottom", "border-left", "max-width", "min-height"].map((p) => h("option", { value: p }))),
     tipEl, toastsEl, liveEl);
-  window.addEventListener("beforeunload", flush);
+  window.addEventListener("beforeunload", () => { flush(); if (codeEd) codeEd.flush(); });
   // the user may switch themes inside T3 Code; re-check when they come back to this window
   let activeAt = 0;
   window.addEventListener("focus", () => { if (S.model && Date.now() - activeAt > 3000) { activeAt = Date.now(); bridge.send({ type: "active" }); } });
