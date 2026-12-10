@@ -1,10 +1,10 @@
 #!/bin/sh
 # Runs on the home server (cron, every 5 minutes): when GitHub has a newer release, downloads its installer
-# into the folder Caddy serves (http://mirror.example:3300/) and keeps the newest KEEP versions.
+# into the folder a web server serves (Caddy) and keeps the newest KEEP versions.
 # The portable exe stays on GitHub only.
 #
 # Setup (once):  ~/t3-theme-studio/pull.sh          (this file, chmod +x)
-#                ~/t3-theme-studio/.github-token    (fine-grained token, this repo, Contents: read-only; chmod 600)
+#                (optional) T3TS_GITHUB_TOKEN env var: only needed for a private fork; the public repo needs none
 #                crontab: */5 * * * * $HOME/t3-theme-studio/pull.sh >> $HOME/t3-theme-studio/pull.log 2>&1
 set -eu
 
@@ -12,11 +12,12 @@ REPO=kerupu526/t3-theme-studio
 BASE=${T3TS_HOME:-$HOME/t3-theme-studio}
 DIR=$BASE/releases
 KEEP=3
-TOKEN=$(cat "$BASE/.github-token")
+TOKEN=${T3TS_GITHUB_TOKEN:-}
 
 get() { # get <accept> <url> [curl args…]
   accept=$1; url=$2; shift 2
-  curl -fsSL --retry 3 -H "Authorization: Bearer $TOKEN" -H "Accept: $accept" -H "X-GitHub-Api-Version: 2022-11-28" "$@" "$url"
+  if [ -n "$TOKEN" ]; then set -- -H "Authorization: Bearer $TOKEN" "$@"; fi
+  curl -fsSL --retry 3 -H "Accept: $accept" -H "X-GitHub-Api-Version: 2022-11-28" "$@" "$url"
 }
 
 rel=$(get application/vnd.github+json "https://api.github.com/repos/$REPO/releases/latest")

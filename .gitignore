@@ -7,3 +7,7 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 spike/
+# local-only notes for coding agents (not published)
+AGENTS.md
+HANDOFF.md
+CLAUDE.md
