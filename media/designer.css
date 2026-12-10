@@ -137,8 +137,14 @@ button { cursor: default; }
 .fld .lab + input, .fld .lab + select { padding-left: 4px; }
 .fld input.num { font-variant-numeric: tabular-nums; }
 .fld input.code { font-family: var(--mono); font-size: 10.5px; }
-.fld select { appearance: none; padding-right: 20px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238f8f8f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E") right 4px center / 14px no-repeat; }
-.fld select option { background: #2c2c2c; }
+/* drop-down button (the list opens as a .menu) */
+.fld > .dd { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 4px; border: 0; background: transparent; padding: 0 4px 0 7px; color: var(--text); text-align: left; }
+.fld .lab + .dd { padding-left: 4px; }
+.fld > .dd:focus-visible { outline: none; }
+.dd-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-val.ph { color: var(--text-2); }
+.dd > .ic { color: var(--text-3); }
+.dd[aria-expanded="true"] > .ic { color: var(--text); }
 .fld .unit { padding-right: 7px; color: var(--text-3); }
 body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: none !important; }
 
@@ -226,8 +232,15 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 
 /* menus / popovers */
 .menu { position: fixed; z-index: 50; min-width: 210px; padding: 6px; border-radius: var(--r-pop); background: #1e1e1e; box-shadow: 0 0 0 1px #3a3a3a, 0 10px 32px rgba(0,0,0,.5); }
-.menu [role=menuitem] { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
-.menu [role=menuitem]:hover, .menu [role=menuitem]:focus { background: var(--blue); outline: none; }
+.menu [role=menuitem], .menu [role=option] { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
+.menu [role=menuitem]:hover, .menu [role=menuitem]:focus, .menu [role=option]:hover, .menu [role=option]:focus { background: var(--blue); outline: none; }
+.dd-list { overflow-y: auto; scrollbar-width: thin; }
+.menu [role=option] { flex: none; min-width: 0; }
+.menu [role=option] .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu [role=option] .tick { flex: none; width: 14px; display: flex; color: var(--text); }
+.menu [role=option][aria-selected="true"] { font-weight: 600; }
+.menu [role=option].sub { padding-left: 20px; color: var(--text-2); }
+.menu [role=option].sub:hover, .menu [role=option].sub:focus { color: #fff; }
 .menu [role=menuitem] kbd { margin-left: auto; color: var(--text-3); font: inherit; }
 .menu [role=menuitem]:hover kbd, .menu [role=menuitem]:focus kbd { color: #d8ecff; }
 .menu hr { border: 0; border-top: 1px solid #3a3a3a; margin: 6px 0; }
@@ -289,6 +302,12 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .dock-head > .tabs::-webkit-scrollbar { display: none; }
 .dock-head .tab { flex: none; }
 .dock .tab[draggable="true"] { cursor: grab; }
+/* while a tab is dragged the tab rows sit above the drop zones: a tab dropped there goes before or after the tab under it */
+body.tab-drag .dock-head { position: relative; z-index: 9001; background: var(--panel); }
+.dock-head.drop-on { box-shadow: inset 0 0 0 1px var(--blue); }
+.dock-head .tab.ins-before { box-shadow: inset 2px 0 0 var(--blue); }
+.dock-head .tab.ins-after { box-shadow: inset -2px 0 0 var(--blue); }
+.dock .tab.dragging { opacity: .45; }
 .dock > .body { flex: 1; display: flex; min-height: 0; min-width: 0; }
 .dock > .body > .scroll { min-width: 0; }
 .drawer { flex: none; position: relative; background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
