@@ -81,16 +81,20 @@
   const modeName = (m) => (m === "dark" ? "다크" : "라이트");
 
   // ================================================================ targets
+  // T3 renders user message text with .chat-markdown too, so the bare class picks both messages at once
+  const ASSIST_TEXT = '[data-message-role="assistant"] .chat-markdown';
   const GROUPS = [
     ["레이아웃", "layout", ["body", '[data-slot="sidebar"]', '[data-slot="sidebar-inner"]', "[data-chat-header]", '[data-workspace-area="conversation"]', ".messages-timeline-scroll", "[data-thread-terminal-drawer]", "[data-settings-page-scroll]"]],
     ["사이드바", "layout-sidebar", ["[data-thread-item]", '[data-slot="project-monogram"]']],
-    ["채팅", "message-circle", ["[data-timeline-row-kind]", '[data-message-role="user"]', "[data-user-message-bubble]", '[data-message-role="assistant"]', ".chat-markdown", ".chat-markdown-codeblock", "[data-thread-details-card]"]],
+    ["채팅", "message-circle", ["[data-timeline-row-kind]", '[data-message-role="user"]', "[data-user-message-bubble]", '[data-message-role="assistant"]', ASSIST_TEXT, ".chat-markdown-codeblock", "[data-thread-details-card]"]],
     ["입력창", "keyboard", ["[data-chat-composer-form]", '[data-slot="composer-host"]', ".composer-tiptap"]],
     ["컴포넌트", "components", ['[data-slot="button"]', '[data-slot="input"]', '[data-slot="switch"]', '[data-slot="select-trigger"]', '[data-slot="dialog-popup"]', '[data-slot="popover-popup"]', '[data-slot="menu-popup"]', '[data-slot="tooltip-popup"]']],
     ["스크롤바와 아이콘", "icons", ['[data-slot="scroll-area-scrollbar"]', '[data-slot="scroll-area-thumb"]', "svg.lucide", "::-webkit-scrollbar", "::-webkit-scrollbar-thumb"]],
   ];
   const LABEL = Object.fromEntries(DATA.SELECTORS.map(([s, l]) => [s, l]));
   LABEL.body = "앱 전체 (글꼴, 기본 글자색)";
+  LABEL[ASSIST_TEXT] = LABEL[".chat-markdown"] || "어시스턴트 텍스트";
+  LABEL[".chat-markdown"] = "메시지 글자 (사용자와 어시스턴트 모두)";
   const PICKABLE = GROUPS.flatMap(([, , s]) => s).filter((s) => s !== "body" && !s.startsWith("::"));
   const CHAT_BG = '[data-workspace-area="conversation"]';
   const RELATED = {
@@ -98,7 +102,7 @@
     '[data-slot="sidebar-inner"]': ["sidebar", "sidebarControlSurface"], "[data-thread-item]": ["sidebarForeground", "sidebarRowHover", "sidebarRowSelected", "sidebarRowActive"],
     '[data-slot="project-monogram"]': ["accent", "accentForeground"], "[data-chat-header]": ["toolbar", "toolbarForeground", "toolbarBorder"],
     [CHAT_BG]: ["canvas", "text"], "[data-user-message-bubble]": ["messageSurface", "messageForeground"],
-    ".chat-markdown": ["text", "accent"], ".chat-markdown-codeblock": ["codeBackground", "codeForeground", "border"],
+    [ASSIST_TEXT]: ["text", "accent"], ".chat-markdown": ["text", "accent"], ".chat-markdown-codeblock": ["codeBackground", "codeForeground", "border"],
     "[data-thread-details-card]": ["surface", "border"], '[data-slot="composer-host"]': ["surfaceRaised", "input", "placeholder", "messageAction"],
     ".composer-tiptap": ["placeholder", "text"], "[data-thread-terminal-drawer]": ["terminalBackground", "terminalForeground", "terminalCursor", "terminalSelection"],
     '[data-slot="button"]': ["secondary", "secondaryForeground", "border"], '[data-slot="input"]': ["input", "text"],
@@ -562,9 +566,6 @@
         let hit = false;
         try { hit = n.matches(s); } catch {}
         if (!hit) continue;
-        // the real app renders user text with .chat-markdown too; a click on a bubble means the bubble
-        const bubble = s === ".chat-markdown" && n.closest("[data-user-message-bubble]");
-        if (bubble) return { sel: "[data-user-message-bubble]", el: bubble };
         return { sel: s, el: n };
       }
     }
@@ -573,7 +574,7 @@
   /** Pickable elements around the selected one, nearest parent first: [{ sel, el }]. */
   function ancestry(sel) {
     if (!fdoc || !sel || sel.startsWith("::")) return [];
-    const el = (selPicked && selPicked.isConnected && selPicked.matches(sel)) ? selPicked : selElements()[0];
+    const el = pickedEl(sel);
     const out = [];
     if (!el || sel === "body") return out;
     for (let n = el.parentElement; n && n !== fdoc.documentElement; n = n.parentElement) {
@@ -582,6 +583,12 @@
     }
     if (!out.some((x) => x.sel === "body")) out.push({ sel: "body", el: fdoc.body });
     return out;
+  }
+  /** The selected element the user clicked, else the first match of the selector. */
+  function pickedEl(sel = S.sel) {
+    let ok = false;
+    try { ok = !!(selPicked && selPicked.isConnected && selPicked.matches(sel)); } catch {}
+    return ok ? selPicked : selElements()[0];
   }
   function selElements() {
     if (!fdoc || !S.sel || S.sel.startsWith("::")) return [];
@@ -657,6 +664,9 @@
     if (!fdoc) return;
     if (dropEl) box(dropEl, "drop");
     const els = selElements();
+    // the element that was clicked gets the label and the handles, the other matches a lighter outline
+    const pi = selPicked ? els.indexOf(selPicked) : -1;
+    if (pi > 0) els.unshift(...els.splice(pi, 1));
     els.slice(0, 40).forEach((el, i) => {
       const b = box(el, i === 0 ? "sel" : "sel2");
       if (!b || i) return;
@@ -1513,11 +1523,11 @@
      * An element that fills its parent has no room to move, so this matters once it is narrower (W/H).
      */
     function alignRow() {
-      const el = selElements()[0];
+      const el = pickedEl();
       const parent = el && el.parentElement && fdoc.defaultView.getComputedStyle(el.parentElement).display;
-      // vertical auto margins only move it in a flex/grid parent that has room above/below it
+      // vertical auto margins only move it in a flex/grid parent; a block parent stacks its children top to bottom
+      const flexy = /flex|grid/.test(parent || "");
       const room = el && el.parentElement ? el.parentElement.clientHeight - el.getBoundingClientRect().height : 0;
-      const flexy = /flex|grid/.test(parent || "") && room > 2;
       const pick = (a, b) => { const x = getProp(a) === "auto", y = getProp(b) === "auto"; return x && y ? "center" : x ? "end" : y ? "start" : ""; };
       const put = (a, b, v) => {
         setProp(a, v === "end" || v === "center" ? "auto" : v === "start" ? "0px" : "", false);
@@ -1525,13 +1535,18 @@
         renderRight();
       };
       const hz = pick("margin-left", "margin-right"), vt = pick("margin-top", "margin-bottom");
-      const row = (label, cur, opts, a, b) => h("div", { class: "row align-row" },
-        h("span", { class: "muted", style: { minWidth: "28px" } }, label),
-        radios(label + " 정렬", opts, cur, (v) => put(a, b, v), { iconOnly: true }),
-        cur ? iconBtn("x", label + " 정렬 지우기", () => put(a, b, ""), { size: 14 }) : null);
-      return h("div", { class: "span2" },
+      const row = (label, cur, opts, a, b, off) => {
+        const g = radios(label + " 정렬", opts, cur, (v) => put(a, b, v), { iconOnly: true, full: true });
+        if (off) g.querySelectorAll("button").forEach((x) => { if (x.getAttribute("aria-checked") !== "true") x.disabled = true; });
+        return h("div", { class: "row align-row" },
+          h("span", { class: "muted lbl" }, label), g,
+          h("span", { class: "clr" }, cur ? iconBtn("x", label + " 정렬 지우기", () => put(a, b, ""), { size: 14 }) : null));
+      };
+      return h("div", { class: "align-box" },
         row("가로", hz, [["start", "왼쪽", "align-el-left"], ["center", "가운데", "align-el-center"], ["end", "오른쪽", "align-el-right"]], "margin-left", "margin-right"),
-        flexy || vt ? row("세로", vt, [["start", "위", "align-el-top"], ["center", "가운데", "align-el-middle"], ["end", "아래", "align-el-bottom"]], "margin-top", "margin-bottom") : null);
+        row("세로", vt, [["start", "위", "align-el-top"], ["center", "가운데", "align-el-middle"], ["end", "아래", "align-el-bottom"]], "margin-top", "margin-bottom", !flexy),
+        el && !flexy ? h("p", { class: "hint" }, "이 요소가 든 부모는 위에서부터 차례로 쌓는 배치라 세로 위치는 바꿀 수 없어요.")
+          : el && room <= 2 && !vt ? h("p", { class: "hint" }, "부모에 남는 높이가 없어서 지금은 움직이지 않아요. 부모 높이(H)를 키우면 보여요.") : null);
     }
 
     // fill
