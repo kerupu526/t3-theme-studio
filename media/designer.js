@@ -760,7 +760,7 @@
     document.body.append(shield);
     shield.setPointerCapture(e.pointerId);
     let last = null, lastEv = null, ctrl = false;
-    const wrap = cursorWrap();
+    const wrap = cursorWrap(e);
     const lines = snapLines(el);
     // the dragged edge sits at this x (or y) for a width (height)
     const edgeX = (w) => (dir.includes("l") ? r.right - w : r.left + w), edgeY = (hh) => (dir.includes("t") ? r.bottom - hh : r.top + hh);
@@ -1170,11 +1170,15 @@
    * skip(ev): true for moves to ignore while a jump is under way (they would count the jump as a drag).
    * Tests can set window.__wrapTest = { window, dpi } to fake the jump (the real Tauri objects are frozen).
    */
-  function cursorWrap() {
+  function cursorWrap(start) {
     let tw = null, dpi = null;
     try { const T = window.__wrapTest || window.top.__TAURI__ || window.__TAURI__; tw = T && T.window; dpi = T && T.dpi; } catch {}
     const w = { x: 0, y: 0, skip: () => false };
     if (!tw || !dpi) return w;
+    const bounds = () => { const L = screen.availLeft ?? 0, T = screen.availTop ?? 0; return { L, T, R: L + screen.availWidth - 1, B: T + screen.availHeight - 1 }; };
+    // Only when the drag starts on this monitor (a test window parked off-screen never moves the cursor). Past that,
+    // a pointer beyond the edge (a fast move onto the next monitor) counts as reaching it.
+    { const b = bounds(); if (start.screenX < b.L || start.screenX > b.R || start.screenY < b.T || start.screenY > b.B) return w; }
     let wait = null;   // { x, y, until }: the spot the cursor is jumping to
     let owe = null;    // offset of the jump, added once the cursor has left the edge
     w.skip = (ev) => {
@@ -1184,9 +1188,7 @@
         wait = null;
       }
       if (owe) { w.x += owe.x; w.y += owe.y; owe = null; }
-      const L = screen.availLeft ?? 0, T = screen.availTop ?? 0, R = L + screen.availWidth - 1, B = T + screen.availHeight - 1;
-      // Pointer not on this monitor (another monitor, or a window parked off-screen): leave it alone.
-      if (ev.screenX < L - 2 || ev.screenX > R + 2 || ev.screenY < T - 2 || ev.screenY > B + 2) return false;
+      const { L, T, R, B } = bounds();
       let tx = ev.screenX, ty = ev.screenY;
       if (ev.screenX <= L + 1) tx = R - 3; else if (ev.screenX >= R - 1) tx = L + 3;
       if (ev.screenY <= T + 1) ty = B - 3; else if (ev.screenY >= B - 1) ty = T + 3;
@@ -1213,7 +1215,7 @@
       let v = parseFloat(num(input.value));
       if (isNaN(v)) v = o.base ?? 0;
       let moved = false;
-      const wrap = cursorWrap();
+      const wrap = cursorWrap(e);
       let lastX = e.clientX;
       lab.setPointerCapture(e.pointerId);
       lab.classList.add("active");
