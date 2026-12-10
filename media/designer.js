@@ -239,6 +239,9 @@
   });
   document.addEventListener("focusin", (e) => { const t = e.target.closest && e.target.closest("[data-tip]"); hideTip(); if (t && t.matches(":focus-visible")) showTip(t); });
   document.addEventListener("focusout", hideTip);
+  // leaving for the canvas preview (another document) or out of the window fires no pointerover here
+  document.addEventListener("pointerout", (e) => { if (tipTarget && !(e.relatedTarget && tipTarget.contains(e.relatedTarget))) hideTip(); });
+  window.addEventListener("blur", hideTip);
   document.addEventListener("pointerdown", hideTip, true);
 
   // ---------------------------------------------------------------- toasts + live region
@@ -1161,7 +1164,7 @@
               onChange(v, true);
             } },
           o.action ? null : h("span", { class: "tick" }, v === value ? ic("check", 14) : null), h("span", { class: "l" }, l)));
-      menuEl = h("div", { class: "menu dd-list", role: "listbox", "aria-label": aria }, ...list);
+      menuEl = h("div", { class: "menu dd-list", role: "listbox", "aria-label": aria }, ...(list.length ? list : [h("div", { class: "dd-empty" }, o.empty || "고를 항목이 없어요")]));
       menuEl._anchor = b;
       document.body.append(menuEl);
       const r = b.closest(".fld")?.getBoundingClientRect() || b.getBoundingClientRect();
@@ -2067,7 +2070,7 @@
       return [...(picked ? [[String(picked[1]), "선택한 요소: " + picked[0].replace(/^· /, "")], ["", "", { sep: true }]] : []),
         ...all.map(([l, i]) => [String(i), l.replace(/^· /, ""), { sub: l.startsWith("· ") }])];
     };
-    return h("div", { class: "fld jump" }, dropdown("코드에서 바로 가기", "", [], (v) => codeEditor().reveal(Number(v)), { action: true, placeholder: "바로 가기…", items, fk: "code-jump" }));
+    return h("div", { class: "fld jump" }, dropdown("코드에서 바로 가기", "", [], (v) => codeEditor().reveal(Number(v)), { action: true, placeholder: "바로 가기…", items, fk: "code-jump", empty: "바로 갈 곳이 없어요" }));
   }
   function renderDockTabs() { for (const w of PANEL ? ["window"] : PLACES) dockHead(w); }
   function renderDocks() {

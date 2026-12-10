@@ -235,6 +235,7 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .menu [role=menuitem], .menu [role=option] { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
 .menu [role=menuitem]:hover, .menu [role=menuitem]:focus, .menu [role=option]:hover, .menu [role=option]:focus { background: var(--blue); outline: none; }
 .dd-list { overflow-y: auto; scrollbar-width: thin; }
+.dd-empty { padding: 6px 8px; color: var(--text-3); }
 .menu [role=option] { flex: none; min-width: 0; }
 .menu [role=option] .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu [role=option] .tick { flex: none; width: 14px; display: flex; color: var(--text); }
