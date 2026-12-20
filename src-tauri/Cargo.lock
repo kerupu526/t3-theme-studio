@@ -3719,7 +3719,7 @@ dependencies = [
 
 [[package]]
 name = "t3-theme-studio"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "axum",
  "base64 0.22.1",
