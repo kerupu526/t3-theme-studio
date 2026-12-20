@@ -83,7 +83,7 @@ node tools/build-preview.js
 
 ## 배포
 
-1. `package.json`과 `src-tauri/Cargo.toml`의 `version`을 같은 값으로 올리고 커밋합니다(Semantic Versioning).
+1. `package.json`과 `src-tauri/Cargo.toml`의 `version`을 같은 값으로 올리고(Semantic Versioning), [CHANGELOG.md](../CHANGELOG.md)에 `## <버전> - <날짜>` 항목을 짧게 쓴 뒤 커밋합니다. 이 항목이 GitHub Release 설명에 들어가며, 없으면 `npm run release`가 멈춥니다.
 2. `npm run release`를 실행합니다.
    - 로컬 테스트를 돌린 뒤 `main` 브랜치와 `v<버전>` 태그를 푸시합니다.
    - GitHub Actions(`.github/workflows/release.yml`)가 Windows에서 테스트와 빌드를 수행합니다.
