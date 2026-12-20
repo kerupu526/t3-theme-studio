@@ -624,12 +624,24 @@ pub fn t3_prefs(home: &Path) -> Value {
             // as T3 Code does: 100% opacity is "glass off", which also drops the blur
             put("--glass-opacity", format!("{}%", js_number(x)));
             put("--glass-blur", if x == 100.0 { "0px".into() } else { String::new() });
+            // T3 Code 0.1.17: glass surfaces read --glass-backdrop-filter first
+            put("--glass-backdrop-filter", if x == 100.0 { "none".into() } else { String::new() });
+        }
+    }
+    if let Some(Value::Number(n)) = prop(s, "appearanceContrast") {
+        if let Some(t) = n.as_f64().filter(|x| x.is_finite()) {
+            // Settings > Appearance > Contrast (100 = stock)
+            put("--appearance-contrast-base", format!("{}%", js_number(t.min(100.0))));
+            put("--appearance-contrast-boost", format!("{}%", js_number((t - 100.0).max(0.0))));
+            put("--appearance-contrast-border-boost", format!("{}%", js_number((t - 100.0).max(0.0) / 4.0)));
         }
     }
     let mut attrs = Map::new();
-    if let Some(Value::String(w)) = prop(s, "chatWidth") {
-        if !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
-            attrs.insert("data-chat-width".into(), Value::String(w.clone()));
+    for (key, attr) in [("chatWidth", "data-chat-width"), ("diffColorScheme", "data-diff-color-scheme"), ("htmlPreviewWidth", "data-html-preview-width")] {
+        if let Some(Value::String(w)) = prop(s, key) {
+            if !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+                attrs.insert(attr.into(), Value::String(w.clone()));
+            }
         }
     }
     let label = [prop(s, "fontFamilySans"), prop(s, "fontFamilyCode")]

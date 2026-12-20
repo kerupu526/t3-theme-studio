@@ -123,7 +123,23 @@ fn functions() {
 
     for c in g["t3Prefs"].as_array().unwrap() {
         let home = s(&c["home"]);
-        r.value(&format!("t3Prefs {home}"), host::t3_prefs(&fix.join(&home)), &c["out"]);
+        // T3 Code 0.1.17 also sets --glass-backdrop-filter next to --glass-blur; the golden file keeps 0.8's output
+        let mut want = c["out"].clone();
+        if let Some(Value::Object(st)) = want.get_mut("style") {
+            if let Some(blur) = st.get("--glass-blur").cloned() {
+                let off = if blur == "0px" { "none" } else { "" };
+                let mut next = serde_json::Map::new();
+                for (k, v) in std::mem::take(st) {
+                    let after_blur = k == "--glass-blur";
+                    next.insert(k, v);
+                    if after_blur {
+                        next.insert("--glass-backdrop-filter".into(), Value::from(off));
+                    }
+                }
+                *st = next;
+            }
+        }
+        r.value(&format!("t3Prefs {home}"), host::t3_prefs(&fix.join(&home)), &want);
     }
 
     r.string("guide", &names::guide_text("C:\\T3\\themes"), g["guide"].as_str().unwrap());

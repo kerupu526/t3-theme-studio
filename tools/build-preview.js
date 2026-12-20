@@ -31,6 +31,18 @@ const strip = [
 ];
 for (const [re, rep] of strip) body = body.replace(re, rep);
 
+// T3 Code 0.1.17 folded `<v>:backdrop-blur-(--glass-blur) <v>:backdrop-saturate-(--glass-saturation)` into one
+// `<v>:glass-backdrop` utility. Keep the old pair (older T3 stylesheets) and add the new one next to it.
+body = body.replace(/class="([^"]*)"/g, (m, cls) => {
+  const list = cls.split(/\s+/);
+  const add = list
+    .map((c) => c.match(/^(.*?)backdrop-blur-\(--glass-blur\)$/))
+    .filter(Boolean)
+    .map((x) => `${x[1]}glass-backdrop`)
+    .filter((c) => !list.includes(c));
+  return add.length ? `class="${[...list, ...add].join(" ")}"` : m;
+});
+
 for (const bad of [/DESKTOP-/, /https?:\/\/(?!www\.w3\.org)[^"\s]*"/, /kerupu/i, /[A-Z]:\\\\Users/]) {
   const m = body.match(bad);
   if (m) console.warn("⚠ 남은 항목:", m[0].slice(0, 80));
