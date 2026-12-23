@@ -176,7 +176,9 @@ Select an element and open **디자인 → CSS 선택자**. The default and high
 
 ### Style chat code blocks
 
-In **구문 강조**, click a word in the C# sample or choose a group from the list. A subtle background highlights the group. Click the swatch to adjust RGB values inline. Set color, weight, and italics separately for light and dark mode.
+In **구문 강조**, choose C#, JavaScript, Java, TypeScript, Python, C, or C++. Drag the handle under the sample to resize it or double-click to reset. Languages share styles within each light or dark mode.
+
+Click a token and open its swatch. Color and opacity changes preview in both the panel and canvas. Click **적용** to save. Use HEX, RGB, HSB, or the eyedropper where supported. Click **+** to save a swatch and Shift-click it to remove it.
 
 The generated CSS targets the default colors in T3 Code 0.1.17 chat code blocks. Tokens sharing a color change together, including parameters and punctuation in light mode. Results can vary by language and T3 Code version. Diff views are outside the scope of these rules.
 

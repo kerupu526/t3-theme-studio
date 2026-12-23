@@ -2477,6 +2477,90 @@ sealed class Log<T> : ILog<T> {
             System.Console.WriteLine(state);
     }
 }`;
+  const examples = {
+    csharp: ["C#", syntaxExample],
+    javascript: ["JavaScript", String.raw`// 최근 온도 기록
+class Sensor {
+  data = [];
+  add(item) {
+    if (item == null) return;
+    this.data.push(item);
+    console.log("OK\n", item);
+  }
+}
+const sensor = new Sensor();
+[18, 21].forEach(x => sensor.add(x));`],
+    java: ["Java", String.raw`// 센서 버퍼
+import java.util.*;
+class Sensor<T> {
+  private final List<T> data =
+      new ArrayList<>();
+  public void add(T item) {
+    if (item == null) return;
+    this.data.add(item);
+    System.out.print("OK\n");
+  }
+  int size() { return data.size(); }
+}`],
+    typescript: ["TypeScript", String.raw`// 측정 결과
+interface Reading {
+  value: number;
+}
+class Sensor<T extends Reading> {
+  data: T[] = [];
+  add(item: T): boolean {
+    if (item.value < 0) return false;
+    this.data.push(item);
+    console.log("OK\n");
+    return true;
+  }
+}`],
+    python: ["Python", String.raw`# 최근 측정값
+class Sensor:
+    def __init__(self):
+        self.data = []
+
+    def add(self, item: int):
+        if item is None:
+            return False
+        self.data.append(item)
+        print("OK\n", item)
+        return True
+
+sensor = Sensor()
+sensor.add(42)`],
+    c: ["C", String.raw`// 측정값 기록
+#include <stdio.h>
+typedef struct {
+  int data[8];
+  int count;
+} Sensor;
+
+void add(Sensor *sensor, int item) {
+  if (!sensor || sensor->count >= 8)
+    return;
+  sensor->data[sensor->count++] = item;
+  printf("OK\n");
+}`],
+    cpp: ["C++", String.raw`// 센서 버퍼
+#include <vector>
+#include <iostream>
+template <typename T>
+class Sensor {
+  std::vector<T> data;
+public:
+  void add(const T& item) {
+    if (data.size() >= 8) return;
+    this->data.push_back(item);
+    std::cout << "OK\n";
+  }
+};`]
+  };
+  let language = "csharp";
+  try {
+    const saved = localStorage.getItem("t3ts:language");
+    if (Object.hasOwn(examples, saved)) language = saved;
+  } catch {}
   const syntaxTokens = {
     comment: "주석", keyword: "키워드", variable: "변수 · 필드", type: "자료형",
     operator: "연산자", string: "문자열", function: "메서드", number: "숫자",
@@ -2484,18 +2568,18 @@ sealed class Log<T> : ILog<T> {
     punctuation: "괄호 · 구분자", constant: "상수", "string.escape": "이스케이프"
   };
   function exampleToken(t) {
-    if (t.startsWith("//")) return "comment";
+    if (t.startsWith("//") || t.startsWith("# ")) return "comment";
     if (/^\s/.test(t)) return "";
     if (t === "\\n") return "string.escape";
     if (t.startsWith('"')) return "string";
     if (/^\d/.test(t)) return "number";
-    if (/^(enum|readonly|record|struct|interface|void|sealed|class|new|public|var|if|return)$/.test(t)) return "keyword";
+    if (/^(import|private|final|const|extends|def|is|typedef|template|typename|include|enum|readonly|record|struct|interface|void|sealed|class|new|public|var|if|return)$/.test(t)) return "keyword";
     if (t === "Length") return "variable";
-    if (/^(int|string|Log|ILog|T|State|Point|Console)$/.test(t)) return "type";
-    if (/^(this|System)$/.test(t)) return "variable.language";
+    if (/^(Sensor|Reading|List|ArrayList|boolean|number|int|string|Log|ILog|T|State|Point|Console)$/.test(t)) return "type";
+    if (/^(self|std|this|System)$/.test(t)) return "variable.language";
     if (/^(item|X|Y)$/.test(t)) return "variable.parameter";
-    if (/^(Add|WriteLine)$/.test(t)) return "function";
-    if (/^(Idle|Ready|null)$/.test(t)) return "constant";
+    if (/^(__init__|append|add|push|push_back|print|printf|log|forEach|size|Add|WriteLine)$/.test(t)) return "function";
+    if (/^(true|false|True|False|None|Idle|Ready|null)$/.test(t)) return "constant";
     if (/^[a-z]/i.test(t)) return "variable";
     return /^[=+!&<>]/.test(t) ? "operator" : "punctuation";
   }
@@ -2503,7 +2587,7 @@ sealed class Log<T> : ILog<T> {
     const palette = CFG.syntaxColors[m];
     const doc = el.ownerDocument;
     el.replaceChildren();
-    for (const t of syntaxExample.match(/\/\/[^\n]*|\s+|\\n|"\w*|\w+|./g)) {
+    for (const t of examples[language][1].match(/# [^\n]*|\/\/[^\n]*|\s+|\\n|"\w*|\w+|./g)) {
       const token = exampleToken(t);
       const key = m === "light" && token === "punctuation" ? "variable.parameter" : token;
       if (!key) { el.append(t); continue; }
@@ -2521,14 +2605,166 @@ sealed class Log<T> : ILog<T> {
     const block = fdoc?.querySelector(".chat-markdown-codeblock");
     if (!block) return;
     const m = mode(), styles = S.model.syntax?.[m] || {};
-    const stamp = m + JSON.stringify(styles);
+    const stamp = language + m + JSON.stringify(styles);
     if (block._syntaxStamp === stamp) return;
     block._syntaxStamp = stamp;
-    block.dataset.language = "csharp";
+    block.dataset.language = language;
     const label = block.querySelector(".chat-markdown-codeblock-header > span");
-    if (label) label.textContent = "C#";
+    if (label) label.textContent = examples[language][0];
     const code = block.querySelector("pre code") || block;
     drawSyntaxCode(code, m, styles);
+  }
+
+  function syntaxPicker(panel, initial, onPreview, cancel) {
+    let hue = 0, sat = 0, brightness = 1, alpha = 255, hex = initial;
+    const dot = h("i");
+    const plane = h("div", { class: "sv-plane", tabindex: "0", "aria-label": "채도와 밝기", role: "group" }, dot);
+    const hueBar = h("input", { type: "range", min: 0, max: 360, class: "hue", "aria-label": "색상" });
+    const opacity = h("input", { type: "range", min: 0, max: 255, "aria-label": "불투명도" });
+    const percent = h("input", { "aria-label": "불투명도 퍼센트", inputmode: "numeric",
+      onchange: () => { alpha = Math.round(clamp(Number(percent.value) || 0, 0, 100) * 255 / 100); draw(); } });
+    const model = h("select", { "aria-label": "색상 형식" }, ...["HEX", "RGB", "HSB"].map(x => h("option", {}, x)));
+    const fields = h("div", { class: "picker-values" });
+    const byte = n => Math.round(n).toString(16).padStart(2, "0");
+    function draw() {
+      const rgb = [5, 3, 1].map(n => {
+        const k = (n + hue / 60) % 6;
+        return Math.round(255 * brightness * (1 - sat * clamp(Math.min(k, 4 - k), 0, 1)));
+      });
+      const solid = "#" + rgb.map(byte).join("");
+      hex = solid + (alpha === 255 ? "" : byte(alpha));
+      dot.style.left = sat * 100 + "%";
+      dot.style.top = (1 - brightness) * 100 + "%";
+      plane.style.backgroundColor = "hsl(" + hue + " 100% 50%)";
+      hueBar.value = hue;
+      opacity.value = alpha;
+      opacity.style.backgroundImage = "linear-gradient(to right, transparent," + solid + ")";
+      percent.value = Math.round(alpha * 100 / 255);
+      const values = model.value === "HEX" ? [solid] : model.value === "RGB" ? rgb :
+        [Math.round(hue), Math.round(sat * 100), Math.round(brightness * 100)];
+      if (fields.childElementCount !== values.length) {
+        fields.replaceChildren(...values.map(() => h("input", { spellcheck: "false" })));
+      }
+      values.forEach((value, i) => {
+        const input = fields.children[i];
+        input.setAttribute("aria-label", model.value === "HEX" ? "HEX" : model.value[i]);
+        input.value = value;
+        input.onchange = () => {
+          const x = input.value.trim().replace(/^#/, "");
+          if (model.value === "HEX") {
+            if (/^[a-f0-9]{6}$/i.test(x)) set("#" + x + byte(alpha)); else draw();
+          } else if (model.value === "RGB") {
+            rgb[i] = clamp(Number(x) || 0, 0, 255);
+            set("#" + rgb.map(byte).join("") + byte(alpha));
+          } else {
+            const n = Number(x) || 0;
+            if (!i) hue = clamp(n, 0, 360);
+            else if (i === 1) sat = clamp(n, 0, 100) / 100;
+            else brightness = clamp(n, 0, 100) / 100;
+            draw();
+          }
+        };
+      });
+      onPreview(hex);
+    }
+    function set(value) {
+      const [r, g, b, a = 255] = value.slice(1).match(/../g).map(x => parseInt(x, 16));
+      const max = Math.max(r, g, b), delta = max - Math.min(r, g, b);
+      if (delta) hue = (360 + 60 * (max === r ? (g-b)/delta : max === g ? 2+(b-r)/delta : 4+(r-g)/delta)) % 360;
+      sat = max ? delta / max : 0;
+      brightness = max / 255;
+      alpha = a;
+      draw();
+    }
+    function move(e) {
+      const rect = plane.getBoundingClientRect();
+      sat = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+      brightness = 1 - clamp((e.clientY - rect.top) / rect.height, 0, 1);
+      draw();
+    }
+    plane.onpointerdown = e => { if (!e.button) { plane.setPointerCapture(e.pointerId); move(e); } };
+    plane.onpointermove = e => { if (plane.hasPointerCapture(e.pointerId)) move(e); };
+    plane.onkeydown = e => {
+      if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      sat = clamp(sat + (e.key === "ArrowRight" ? .01 : e.key === "ArrowLeft" ? -.01 : 0), 0, 1);
+      brightness = clamp(brightness + (e.key === "ArrowUp" ? .01 : e.key === "ArrowDown" ? -.01 : 0), 0, 1);
+      draw();
+    };
+    model.onchange = draw;
+    hueBar.oninput = () => { hue = +hueBar.value; draw(); };
+    opacity.oninput = () => { alpha = +opacity.value; draw(); };
+    const pipette = ic("droplet");
+    pipette.innerHTML = '<path d="M14 6l4-4a3 3 0 0 1 4 4l-4 4m-7-5 8 8m-6-6L3 17l-1 5 5-1 10-10"/>';
+    const eye = h("button", { class: "btn ghost", disabled: !window.EyeDropper, "aria-label": "스포이드",
+      title: window.EyeDropper ? "화면에서 색 고르기" : "이 환경에서는 스포이드를 지원하지 않아요",
+      onclick: async () => {
+        try {
+          const result = await new EyeDropper().open();
+          if (panel.isConnected && !panel.hidden) set(result.sRGBHex + byte(alpha));
+        } catch (e) { if (e.name !== "AbortError") toast("화면에서 색을 가져오지 못했습니다.", "err"); }
+      } }, pipette);
+    const palette = h("div", { class: "saved-chips" });
+    const storeKey = "t3ts:savedColors";
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem(storeKey) || "[]").filter(x => /^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(x)).slice(0, 24); } catch {}
+    function swatches() {
+      palette.replaceChildren(...saved.map(x => h("button", { title: x + " · Shift+클릭으로 삭제", "aria-label": x,
+        style: { backgroundColor: x }, onclick: e => e.shiftKey ? save(saved.filter(c => c !== x)) : set(x) })));
+    }
+    function save(next) {
+      saved = next;
+      try { localStorage.setItem(storeKey, JSON.stringify(saved)); } catch {}
+      swatches();
+    }
+    panel.append(h("div", { class: "row" }, h("strong", {}, "단색"), h("span", { class: "spacer" }), iconBtn("x", "닫기", cancel)),
+      plane, h("div", { class: "picker-bars" }, eye, hueBar, h("div", { class: "alpha-track" }, opacity)),
+      h("div", { class: "picker-model" }, model, fields, percent, "%"),
+      h("div", { class: "row" }, "저장한 색", h("span", { class: "spacer" }), iconBtn("plus", "현재 색 저장", () => save([hex, ...saved.filter(c => c !== hex)].slice(0, 24)))), palette);
+    swatches();
+    set(initial);
+    return set;
+  }
+
+  function syntaxResizeHandle(sample) {
+    const storageKey = "t3ts:syntaxHeight";
+    const min = 96, max = 1200, normal = 220;
+    let height = normal, drag = null;
+    const grip = h("div", { class: "syntax-grip", role: "separator", tabindex: "0",
+      "aria-label": "코드 예제 높이", "aria-orientation": "horizontal",
+      "aria-valuemin": min, "aria-valuemax": max,
+      title: "위아래로 끌어 높이를 바꿔요. 두 번 누르면 기본 높이로 돌아가요." });
+    function resize(value) {
+      height = clamp(Math.round(value), min, max);
+      sample.style.height = height + "px";
+      grip.setAttribute("aria-valuenow", height);
+      grip.setAttribute("aria-valuetext", height + "픽셀");
+    }
+    function save() {
+      try { localStorage.setItem(storageKey, String(height)); } catch {}
+    }
+    let saved;
+    try { saved = Number(localStorage.getItem(storageKey)); } catch {}
+    resize(saved || normal);
+    grip.onpointerdown = e => {
+      if (e.button !== 0 || drag) return;
+      grip.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, y: e.clientY, height };
+    };
+    grip.onpointermove = e => {
+      if (drag?.id === e.pointerId) resize(drag.height + e.clientY - drag.y);
+    };
+    grip.onlostpointercapture = e => {
+      if (drag?.id === e.pointerId) { drag = null; save(); }
+    };
+    grip.ondblclick = () => { resize(normal); save(); };
+    grip.onkeydown = e => {
+      const values = { ArrowUp: height - 20, ArrowDown: height + 20, Home: min, End: max, Enter: normal };
+      if (!Object.hasOwn(values, e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      resize(values[e.key]); save();
+    };
+    return grip;
   }
 
   let syntaxSelection = "keyword", syntaxScroll = [0, 0];
@@ -2574,8 +2810,12 @@ sealed class Log<T> : ILog<T> {
     requestAnimationFrame(() => {
       if (sample.isConnected) sample.scrollTo(...syntaxScroll);
     });
-    const sec = section("구문 강조", { acts: h("span", { class: "hint" }, "C# · " + modeName(m)) },
-      sample, h("p", { class: "hint" }, "예제에서 단어를 눌러 색을 바꿀 수 있어요."));
+    const sec = section("구문 강조 · " + modeName(m), { acts: selectField("예제 언어", language, Object.entries(examples).map(([id, [name]]) => [id, name]), id => {
+      language = id; syntaxScroll = [0, 0];
+      try { localStorage.setItem("t3ts:language", id); } catch {}
+      paintSyntaxSample(); refreshTab("syntax");
+    }) },
+      sample, syntaxResizeHandle(sample), h("p", { class: "hint" }, "예제에서 단어를 눌러 색을 바꿀 수 있어요."));
     sec.classList.add("syntax-panel");
     const info = h("details", { class: "syntax-info" }, h("summary", {}, "어떤 부분이 함께 바뀌나요?"),
       h("p", {}, "채팅 코드 블록에서 기본색이 같은 부분은 함께 바뀌어요. 언어와 T3 Code 버전에 따라 결과가 달라질 수 있어요."),
@@ -2591,27 +2831,18 @@ sealed class Log<T> : ILog<T> {
           chip.setAttribute("aria-expanded", String(!picker.hidden));
           if (picker.hidden) preview(initial);
         } });
-      const sliders = ["R", "G", "B"].map((label, i) => {
-        const value = h("output");
-        const range = h("input", { type: "range", min: 0, max: 255, "aria-label": label,
-          oninput: () => preview("#" + sliders.map(x => Number(x.range.value).toString(16).padStart(2, "0")).join("") + color.value.slice(7)) });
-        picker.append(h("label", {}, label, range, value));
-        return { range, value };
-      });
-      function preview(hex) {
-        color.value = hex;
+      const preview = syntaxPicker(picker, initial, hex => {
         chip.style.backgroundColor = hex;
+        color.value = hex;
         for (const el of sample.querySelectorAll(".selected")) el.style.color = hex;
-        const rgb = hex.slice(1, 7).match(/../g).map(x => parseInt(x, 16));
-        sliders.forEach(({ range, value }, i) => {
-          range.value = value.textContent = rgb[i];
-          const stop = n => "rgb(" + rgb.map((x, j) => i === j ? n : x).join(",") + ")";
-          range.style.background = "linear-gradient(to right," + stop(0) + "," + stop(255) + ")";
-        });
-      }
-      preview(initial);
+        const block = fdoc?.querySelector(".chat-markdown-codeblock");
+        if (block && sample.isConnected) {
+          block._syntaxStamp = null;
+          for (const el of block.querySelectorAll('[data-token="' + key + '"]')) el.style.color = hex;
+        }
+      }, () => chip.click());
       const valid = x => /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(x);
-      color.oninput = () => { if (valid(color.value)) preview(color.value); };
+      color.oninput = () => { if (valid(color.value)) { const typed = color.value; preview(typed); color.value = typed; } };
       color.onchange = () => {
         const value = color.value.trim();
         if (value && !valid(value)) {
@@ -2649,6 +2880,7 @@ sealed class Log<T> : ILog<T> {
     if (tab === "code") { if (b.firstChild !== codeEditor().el || b.childNodes.length !== 1) b.replaceChildren(codeEd.el); return; }
     // the same tab re-drawn keeps its scroll position
     const old = b.firstChild;
+    if (old?.dataset?.tab === "syntax") paintSyntaxSample();
     const top = old && old.dataset && old.dataset.tab === tab ? old.scrollTop : 0;
     keepFocus(() => {
       const sc = h("div", { class: "scroll", "data-tab": tab });

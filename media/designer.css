@@ -430,16 +430,32 @@ button.crumb:hover { background: var(--panel-hi); color: var(--text); }
 .priority-list span { overflow: hidden; text-overflow: ellipsis; }
 .selector-input:read-only { color: var(--text-2); background: var(--panel); cursor: text; }
 .syntax-panel .hint { margin: 6px 0; color: var(--text-2); }
-.syntax-example { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border-radius: 8px; font: 12px/1.65 var(--mono); scrollbar-width: thin; scrollbar-color: #8887 transparent; }
+.syntax-example { margin: 0; height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border-radius: 8px; font: 12px/1.65 var(--mono); scrollbar-width: thin; scrollbar-color: #8887 transparent; }
 .syntax-example [data-token] { cursor: pointer; border-radius: 3px; }
 .syntax-example [data-token]:hover { text-decoration: underline; }
 .syntax-example .selected { background: color-mix(in srgb, currentColor 16%, transparent); }
 .syntax-token { display: grid; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
 .syntax-chip { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1px solid #8886; margin-left: 4px; cursor: pointer; }
 .syntax-picker { display: grid; gap: 8px; padding: 10px; background: var(--bg); border-radius: 8px; }
-.syntax-picker label { display: grid; grid-template-columns: 12px 1fr 24px; gap: 8px; align-items: center; color: var(--text-2); }
-.syntax-picker output { text-align: right; font-variant-numeric: tabular-nums; }
-.syntax-picker input { appearance: none; width: 100%; min-width: 0; margin: 5px 0; height: 8px; border-radius: 5px; cursor: pointer; }
+.picker-bars input { appearance: none; width: 100%; min-width: 0; margin: 5px 0; height: 8px; border-radius: 5px; cursor: pointer; }
 .syntax-picker input::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; border-radius: 50%; background: white; box-shadow: 0 1px 4px #0008; }
 .syntax-info { padding-top: 10px; color: var(--text-2); line-height: 1.6; }
 .syntax-info summary { cursor: pointer; }
+.syntax-grip { display: grid; place-items: center; height: 16px; cursor: ns-resize; touch-action: none; user-select: none; }
+.syntax-grip::before { content: ""; width: 38px; height: 4px; background: var(--text-3); border-radius: 4px; }
+.syntax-grip:is(:hover, :focus-visible, :active)::before { background: var(--blue); }
+.syntax-panel .syntax-grip + .hint { margin-top: 0; }
+.syntax-panel .acts .fld { width: 110px; }
+.syntax-token, .syntax-picker { grid-template-columns: minmax(0,1fr); }
+.sv-plane { position: relative; aspect-ratio: 1.45; border-radius: 5px; background-image: linear-gradient(transparent, black), linear-gradient(90deg,white,transparent); touch-action: none; cursor: crosshair; }
+.sv-plane i { position: absolute; width: 12px; height: 12px; transform: translate(-50%,-50%); border-radius: 50%; border: 2px solid white; box-shadow: 0 0 2px #000, inset 0 0 2px #000; pointer-events: none; }
+.picker-bars { display: grid; grid-template-columns: 32px 1fr; gap: 6px; align-items: center; padding: 4px; }
+.picker-bars button { grid-row: span 2; padding: 6px; }
+.picker-bars .hue { background: linear-gradient(90deg,red,yellow,lime,cyan,blue,magenta,red); }
+.alpha-track { height: 8px; background: repeating-conic-gradient(#888 0 25%,#ddd 0 50%) 0 0 / 8px 8px; border-radius: 6px; }
+.alpha-track input { display: block; margin: 0; background-color: transparent; }
+.picker-model { display: grid; grid-template-columns: 52px 1fr 32px auto; align-items: center; gap: 3px; }
+.picker-values { display: flex; gap: 2px; min-width: 0; }
+.picker-model :is(input,select) { width: 100%; min-width: 0; height: 26px; text-align: center; border: none; border-radius: 4px; background: var(--field); color: var(--text); font-size: 11px; padding: 0; }
+.saved-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.saved-chips button { width: 20px; height: 20px; border: 1px solid #8887; border-radius: 4px; cursor: pointer; }
