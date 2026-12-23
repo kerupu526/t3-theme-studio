@@ -309,6 +309,7 @@
   // ================================================================ sync
   let sendTimer = null, dirty = false;
   function changed(commit) {
+    if (previewingColor) { renderFrameCss(); return; }
     dirty = true;
     renderFrameCss();
     refreshTab("layers");
@@ -1387,16 +1388,17 @@
     return b;
   }
   /** Swatch + hex + alpha% (alpha label scrubs). */
+  let previewingColor = false;
   function colorField(value, onChange, o = {}) {
     const name = o.label || "색";
     const fill = h("i");
-    const pick = h("input", { type: "color", "aria-label": `${name} 고르기`, tabindex: "-1" });
+    const pick = h("button", { type: "button", class: "sw", "aria-label": name + " 고르기", "aria-haspopup": "dialog" }, fill);
     const txt = h("input", { class: "code", value: value || "", placeholder: o.placeholder || "", spellcheck: "false", "aria-label": `${name} 값`, "data-fk": o.fk });
     const alpha = h("input", { class: "num", inputmode: "decimal", "aria-label": `${name} 불투명도` });
     const show = (v) => {
       const c = parseColor(v || o.placeholder || "");
       fill.style.background = v || o.placeholder || "transparent";
-      if (c) { pick.value = c.hex; alpha.value = Math.round(c.a * 100); } else alpha.value = "";
+      alpha.value = c ? Math.round(c.a * 100) : "";
     };
     show(value);
     const fromAlpha = (commit) => {
@@ -1405,11 +1407,56 @@
       const v = withAlpha(c.hex, clamp(parseFloat(alpha.value) || 0, 0, 100) / 100);
       txt.value = v; fill.style.background = v; onChange(v, commit);
     };
-    pick.addEventListener("input", () => { const a = alpha.value === "" ? 1 : clamp(+alpha.value, 0, 100) / 100; const v = withAlpha(pick.value, a); txt.value = v; fill.style.background = v; onChange(v, false); });
-    pick.addEventListener("change", () => onChange(txt.value, true));
+    pick.onclick = () => {
+      const original = txt.value;
+      const c = parseColor(original || o.placeholder) || { hex: "#000000", a: 1 };
+      const dialog = h("dialog", { class: "color-picker floating-picker", "aria-label": name });
+      let draft = null;
+      // Render on a temporary model so dragging never queues a theme write.
+      function preview(v) {
+        const model = S.model;
+        try {
+          S.model = structuredClone(model);
+          previewingColor = true;
+          onChange(v, false);
+        } finally {
+          previewingColor = false;
+          S.model = model;
+        }
+      }
+      function finish(apply) {
+        dialog.close();
+        dialog.remove();
+        if (draft === null) return;
+        txt.value = apply ? draft : original;
+        show(txt.value);
+        if (apply) onChange(draft, true);
+        else { preview(original); renderFrameCss(); }
+      }
+      const cancel = () => finish(false);
+      colorPicker(dialog, withAlpha(c.hex, c.a), v => {
+        if (!dialog.open) return;
+        draft = txt.value = v;
+        show(v);
+        preview(v);
+      }, cancel, o.noAlpha);
+      dialog.append(pickerActions(cancel, () => finish(true)));
+      dialog.oncancel = e => { e.preventDefault(); cancel(); };
+      dialog.onkeydown = e => e.stopPropagation();
+      dialog.onpointerdown = e => {
+        const r = dialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) cancel();
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+      const rect = (pick.closest(".pop, .dock") || pick).getBoundingClientRect();
+      const x = rect.left >= dialog.offsetWidth + 16 ? rect.left - dialog.offsetWidth - 8 : rect.right + 8;
+      dialog.style.left = clamp(x, 8, innerWidth - dialog.offsetWidth - 8) + "px";
+      dialog.style.top = clamp(pick.getBoundingClientRect().top - 48, 8, innerHeight - dialog.offsetHeight - 8) + "px";
+    };
     txt.addEventListener("input", () => { show(txt.value); onChange(txt.value, false); });
     txt.addEventListener("change", () => onChange(txt.value, true));
-    const wrap = h("div", { class: "colorrow" }, h("div", { class: "fld" }, h("span", { class: "sw", "data-tip": "색 고르기" }, fill, pick), txt));
+    const wrap = h("div", { class: "colorrow" }, h("div", { class: "fld" }, pick, txt));
     if (!o.noAlpha) {
       const lab = h("span", { class: "lab", "aria-hidden": "true" }, ic("droplet", 14));
       alpha.addEventListener("input", () => fromAlpha(false));
@@ -1606,7 +1653,7 @@
     el.style.left = (onLeft ? panel.right + 8 : Math.max(8, panel.left - el.offsetWidth - 8)) + "px";
     el.style.top = clamp(ar.top - 48, 8, innerHeight - el.offsetHeight - 8) + "px";
     el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(true); } });
-    const outside = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target) && !(menuEl && menuEl.contains(e.target))) closePop(false); };
+    const outside = (e) => { if (!e.target.closest(".floating-picker") && !el.contains(e.target) && !anchor.contains(e.target) && !(menuEl && menuEl.contains(e.target))) closePop(false); };
     pop = { el, anchor, outside };
     setTimeout(() => document.addEventListener("pointerdown", outside, true));
     const first = el.querySelector("[role=tab][aria-selected=true]");
@@ -2615,7 +2662,12 @@ public:
     drawSyntaxCode(code, m, styles);
   }
 
-  function syntaxPicker(panel, initial, onPreview, cancel) {
+  function pickerActions(cancel, apply) {
+    return h("div", { class: "row" }, h("span", { class: "spacer" }),
+      h("button", { class: "btn ghost", onclick: cancel }, "취소"),
+      h("button", { class: "btn primary", onclick: apply }, "적용"));
+  }
+  function colorPicker(panel, initial, onPreview, cancel, noAlpha = false) {
     let hue = 0, sat = 0, brightness = 1, alpha = 255, hex = initial;
     const dot = h("i");
     const plane = h("div", { class: "sv-plane", tabindex: "0", "aria-label": "채도와 밝기", role: "group" }, dot);
@@ -2673,7 +2725,7 @@ public:
       if (delta) hue = (360 + 60 * (max === r ? (g-b)/delta : max === g ? 2+(b-r)/delta : 4+(r-g)/delta)) % 360;
       sat = max ? delta / max : 0;
       brightness = max / 255;
-      alpha = a;
+      alpha = noAlpha ? 255 : a;
       draw();
     }
     function move(e) {
@@ -2721,6 +2773,12 @@ public:
       plane, h("div", { class: "picker-bars" }, eye, hueBar, h("div", { class: "alpha-track" }, opacity)),
       h("div", { class: "picker-model" }, model, fields, percent, "%"),
       h("div", { class: "row" }, "저장한 색", h("span", { class: "spacer" }), iconBtn("plus", "현재 색 저장", () => save([hex, ...saved.filter(c => c !== hex)].slice(0, 24)))), palette);
+    if (noAlpha) {
+      opacity.parentElement.remove();
+      percent.nextSibling.remove();
+      percent.remove();
+      panel.classList.add("opaque");
+    }
     swatches();
     set(initial);
     return set;
@@ -2824,14 +2882,14 @@ public:
       const v = styles[key] || (m === "light" && key === "variable.parameter" && styles.punctuation) || {};
       const base = CFG.syntaxColors[m][key], initial = v.color || base;
       const color = h("input", { class: "code", value: initial, spellcheck: "false", "aria-label": tokens[key] + " 색상" });
-      const picker = h("div", { class: "syntax-picker", hidden: true });
+      const picker = h("div", { class: "color-picker", hidden: true });
       const chip = h("button", { type: "button", class: "syntax-chip", "aria-label": tokens[key] + " 색 선택",
         "aria-expanded": "false", onclick: () => {
           picker.hidden = !picker.hidden;
           chip.setAttribute("aria-expanded", String(!picker.hidden));
           if (picker.hidden) preview(initial);
         } });
-      const preview = syntaxPicker(picker, initial, hex => {
+      const preview = colorPicker(picker, initial, hex => {
         chip.style.backgroundColor = hex;
         color.value = hex;
         for (const el of sample.querySelectorAll(".selected")) el.style.color = hex;
@@ -2851,9 +2909,7 @@ public:
         if (picker.hidden) update(key, { color: value });
         else preview(value || base);
       };
-      picker.append(h("div", { class: "row" }, h("span", { class: "spacer" }),
-        h("button", { class: "btn ghost", onclick: () => chip.click() }, "취소"),
-        h("button", { class: "btn primary", onclick: () => update(key, { color: color.value }) }, "적용")));
+      picker.append(pickerActions(() => chip.click(), () => update(key, { color: color.value })));
       sec.append(h("div", { class: "syntax-token" },
         h("div", { class: "row" }, selectField("구문 요소", key, Object.entries(tokens), choose),
           h("button", { type: "button", class: "btn ghost", onclick: () => update(key, null) }, "초기화")),
