@@ -78,7 +78,7 @@
   const saved = bridge.getState();
   const S = {
     model: null, assets: [], built: null, bgUrl: null, assetBase: CFG.assetBase || "", fileName: "",
-    sel: saved.sel || null, selMode: saved.selMode || "all", preview: saved.preview || null,
+    sel: saved.sel || null, selMode: saved.selMode || "all", preview: PANEL ? saved.preview || null : null,
     // which dock each tab sits in (left | right | bottom | window), the open tab of each dock, the panels' widths
     place: Object.fromEntries(DOCK_TABS.map(([t]) => [t, PLACES.includes((saved.place || {})[t]) ? saved.place[t] : HOME[t]])), home: {},
     dockTab: { left: (saved.dockTab || {}).left || saved.leftTab || "layers", right: (saved.dockTab || {}).right || saved.rightTab || "design",
@@ -361,7 +361,9 @@
     switch (m.type) {
       case "init":
         S.model = m.model; S.assets = m.assets || []; S.bgUrl = m.bgUrl || null; S.assetBase = m.assetBase || S.assetBase; S.fileName = m.fileName || ""; S.t3CssUrl = m.t3CssUrl || null; S.t3Prefs = m.t3Prefs || null;
+        // A preview override belongs to the open editor. Detached panels follow that editor.
         if (!S.preview) S.preview = S.model.meta.appearance;
+        if (!PANEL) persist();
         if ("active" in m) S.active = m.active;
         if (!PANEL) mountCanvas(); else if (PANEL === "layers" || PANEL === "design") mountShadowPreview();
         renderAll(); applyBuilt(m.built);
@@ -373,7 +375,7 @@
         break;
       case "model":
         if (dirty) return;
-        S.model = m.model;
+        acceptModel(m.model);
         if (m.assets) S.assets = m.assets;
         closePop();
         renderFrameCss(); renderAll(); applyBuilt(m.built);
@@ -381,7 +383,7 @@
       case "text":
         // another page of this file changed it (a panel window, the code tab elsewhere, its undo)
         if (m.from === CLIENT || !m.model || dirty) break;
-        S.model = m.model;
+        acceptModel(m.model);
         closePop();
         renderFrameCss(); renderAll(); applyBuilt(m.built);
         break;
@@ -922,6 +924,14 @@
     menuEl.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); closeMenu(true); } });
     menuEl.querySelector("[role=menuitem]").focus();
     setTimeout(() => document.addEventListener("pointerdown", function out(e) { if (menuEl && !menuEl.contains(e.target)) { closeMenu(false); } document.removeEventListener("pointerdown", out, true); }, true));
+  }
+  function acceptModel(model) {
+    const previous = S.model?.meta.appearance;
+    S.model = model;
+    if (previous !== model.meta.appearance) {
+      S.preview = model.meta.appearance;
+      if (!PANEL) persist();
+    }
   }
   function setPreview(m) { S.preview = m; persist(); renderFrameCss(); renderToolbar(); renderRight(); drawOverlays(); }
 
@@ -1615,7 +1625,7 @@
       h("div", { class: "grid2" },
         textField("이름", meta.name, (v, c) => { meta.name = v; changed(c); if (c) renderTop(); }, { cls: "span2", icon: "letter-case", aria: "테마 이름" }),
         textField("id", meta.id, (v, c) => { meta.id = v.trim(); changed(c); if (c) renderTop(); }, { cls: "span2", aria: "테마 id (파일 이름)" })),
-      h("div", { class: "row" }, radios("기본 모드", [["dark", "다크 테마", "moon"], ["light", "라이트 테마", "sun"]], meta.appearance, (v) => { meta.appearance = v; changed(true); renderTop(); renderRight(); }, { full: true })),
+      h("div", { class: "row" }, radios("기본 모드", [["dark", "다크 테마", "moon"], ["light", "라이트 테마", "sun"]], meta.appearance, (v) => { meta.appearance = v; S.preview = v; persist(); changed(true); renderToolbar(); renderTop(); renderRight(); }, { full: true })),
       h("p", { class: "hint" }, "기본 모드는 T3 Code를 그 모드로 쓸 때 보이는 색이에요. 반대 모드 색도 툴바에서 바꿔 가며 따로 꾸밀 수 있어요.")));
     b.append(h("section", { class: "sec howto", "aria-label": "조작법" },
       h("div", { class: "sec-h" }, h("h3", {}, "조작법")),
