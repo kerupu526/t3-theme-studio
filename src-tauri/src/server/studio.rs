@@ -275,6 +275,27 @@ impl Studio {
     async fn api(self: &Arc<Self>, route: &str, b: Value) -> Result<Value, String> {
         let s = self;
         match route {
+            "GET /api/fonts" => {
+                // Scan on demand, outside the async executor and the document lock.
+                static FAMILIES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+                tokio::task::spawn_blocking(|| {
+                    let names = FAMILIES.get_or_init(|| {
+                        let mut db = fontdb::Database::new();
+                        db.load_system_fonts();
+                        let mut names = std::collections::BTreeSet::new();
+                        for face in db.faces() {
+                            for (name, _) in &face.families {
+                                let name = name.trim();
+                                if !name.is_empty() && !name.contains(['"', '\\', '{', '}', ';']) && !name.chars().any(char::is_control) {
+                                    names.insert(name.to_owned());
+                                }
+                            }
+                        }
+                        names.into_iter().collect()
+                    });
+                    json!({ "families": names })
+                }).await.map_err(|_| "설치된 글꼴을 불러오지 못했습니다.".to_string())
+            }
             "GET /api/state" => {
                 let st = s.state.lock().unwrap();
                 Ok(s.state_msg(&st, "init"))
@@ -450,7 +471,7 @@ impl Studio {
 }
 
 const ROUTES: &[&str] = &[
-    "GET /api/state", "POST /api/update", "POST /api/text", "POST /api/asset", "POST /api/asset-delete", "POST /api/bg",
+    "GET /api/fonts", "GET /api/state", "POST /api/update", "POST /api/text", "POST /api/asset", "POST /api/asset-delete", "POST /api/bg",
     "POST /api/bg-delete", "POST /api/apply", "POST /api/active", "POST /api/undo", "POST /api/redo",
 ];
 

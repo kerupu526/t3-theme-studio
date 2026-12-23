@@ -30,6 +30,16 @@ for (const m of ["dark", "light"]) for (const p of D.PRESETS[m]) {
   assert.notStrictEqual(fromStock.surface, D.STOCK.dark.surface, "stock values should follow the base");
 }
 
+const edited = M.designerCss({
+  important: false,
+  syntax: { light: { keyword: { color: "#013456" } } },
+  rules: [{ sel: "body", target: ".example", mode: "light", priority: [true, false, null],
+    props: [["color", "red"], ["width", "2px"], ["height", "4px"]] }],
+});
+assert.ok(edited.includes("/* @important false */"));
+assert.ok(edited.includes('/* @syntax {"light":{"keyword":{"color":"#013456"}}} */'));
+assert.ok(edited.includes(':root:not(.dark) .example {\n  color: red !important;\n  width: 2px;\n  height: 4px;'));
+
 // the Rust side serializes the same way (golden files were made by the 0.8 JS implementation)
 for (const f of fs.readdirSync(path.join(__dirname, "golden")).filter((f) => f.endsWith(".json") && f !== "functions.json")) {
   const g = JSON.parse(fs.readFileSync(path.join(__dirname, "golden", f), "utf8"));

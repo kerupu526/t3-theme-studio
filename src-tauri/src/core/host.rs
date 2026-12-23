@@ -76,7 +76,7 @@ pub struct Analysis {
 }
 
 pub fn analyze(text: &str, base_dir: &Path) -> Analysis {
-    let parsed = theme::parse(text);
+    let parsed = theme::parse_editor(text);
     let built = theme::build(&parsed, Some(base_dir));
     let mut diagnostics = parsed.diagnostics.clone();
     diagnostics.extend(built.diagnostics.iter().cloned());
@@ -766,9 +766,13 @@ pub fn clean_model(m: &Value) -> Model {
                     Some((name, strip_trailing_semis(&line_of(p.get(1)).replace(['{', '}'], ""))))
                 })
                 .collect::<Vec<_>>();
-            Rule { sel: line_of(prop(r, "sel")).replace(['{', '}'], ""), mode, props }
+            let priority = prop(r, "priority").and_then(Value::as_array)
+                .map(|a| a.iter().take(props.len()).map(Value::as_bool).collect()).unwrap_or_default();
+            let target = prop(r, "target").and_then(Value::as_str).map(str::trim)
+                .filter(|s| !s.is_empty() && !s.contains(['{', '}', ';']) && !s.contains("/*")).map(str::to_string);
+            Rule { target, priority, sel: line_of(prop(r, "sel")).replace(['{', '}'], ""), mode, props }
         })
-        .filter(|r| !r.sel.is_empty() && !r.props.is_empty())
+        .filter(|r| !r.sel.is_empty() && (!r.props.is_empty() || r.target.is_some()))
         .collect();
     let raw = if truthy(mv) { str_of(prop(mv, "raw")) } else { str_of(mv) };
     Model {
@@ -780,6 +784,8 @@ pub fn clean_model(m: &Value) -> Model {
         colors,
         fonts,
         rules,
+        important: prop(mv, "important").and_then(Value::as_bool),
+        syntax: prop(mv, "syntax").filter(|v| v.is_object()).cloned(),
         raw,
     }
 }

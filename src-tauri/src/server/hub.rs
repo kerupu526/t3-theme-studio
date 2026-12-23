@@ -496,13 +496,14 @@ impl Hub {
                     let file = Self::unique_file(&self.work_dir, &names::file_stem(&name, &id));
                     let mut text = theme::template(&id, &name, appearance, true, true);
                     let preset = js_index(b.get("preset")).and_then(|i| usize::try_from(i).ok()).and_then(|i| data().presets.get(appearance).get(i));
+                    let mut m = theme::to_model(&theme::parse(&text));
+                    m.important = Some(false);
                     if let Some(p) = preset {
-                        let mut m = theme::to_model(&theme::parse(&text));
                         if let Some(pal) = model::derive_palette(&p.canvas, &p.accent, Some(&p.text), Some(data().stock.get(appearance))) {
                             if appearance == "light" { m.colors.light = pal } else { m.colors.dark = pal }
                         }
-                        text = theme::serialize(&m);
                     }
+                    text = theme::serialize(&m);
                     self.write_new(&file, &text)?;
                     file
                 };
@@ -536,7 +537,7 @@ impl Hub {
             "POST /api/duplicate" => {
                 let src = Self::require_theme(b.get("file").unwrap_or(&Value::Null))?;
                 let text = std::fs::read_to_string(&src).map_err(|e| e.to_string())?;
-                let mut m = theme::to_model(&theme::parse(&text));
+                let mut m = theme::to_model(&theme::parse_editor(&text));
                 let name = format!("{} 복사본", if m.meta.name.is_empty() { &m.meta.id } else { &m.meta.name });
                 let mut inner = self.inner.lock().unwrap();
                 m.meta.id = self.unique_id(&inner, &format!("{}-copy", if m.meta.id.is_empty() { "theme" } else { &m.meta.id }));

@@ -259,7 +259,8 @@
     const side = h("nav", { class: "side", "aria-label": "위치" },
       h("div", { class: "act" },
         h("button", { type: "button", class: "btn primary", onclick: () => newThemeDialog() }, ic("file-plus", 16), "새 테마", h("kbd", {}, "Ctrl+N")),
-        h("button", { type: "button", class: "btn", onclick: () => pickFile() }, ic("folder-open", 16), "파일 열기", h("kbd", {}, "Ctrl+O"))),
+        h("button", { type: "button", class: "btn", onclick: () => pickFile() }, ic("folder-open", 16), "파일 열기", h("kbd", {}, "Ctrl+O")),
+        CFG.shell === "linux" ? h("button", { type: "button", class: "btn", onclick: pathDialog }, ic("folder-open", 16), "경로로 열기") : null),
       h("div", { class: "nav" }, SECTIONS.map((s) => h("button", { type: "button", "aria-current": String(S.section === s.id),
         onclick: () => { S.section = s.id; store.set("section", s.id); renderHome(); } },
         ic(s.icon, 16), h("span", { class: "lab" }, s.label), h("span", { class: "n" }, H ? items(s.id).length : "")))),
@@ -542,11 +543,11 @@
     ]);
   }
   function pathDialog() {
-    const input = h("input", { class: "in", type: "text", placeholder: "C:\\Users\\나\\T3Themes\\my-theme.t3theme.css", autofocus: true, "aria-label": "파일 경로" });
+    const input = h("input", { class: "in", type: "text", placeholder: CFG.shell === "linux" ? "/home/user/Themes/my-theme.t3theme.css" : "C:\\Users\\나\\T3Themes\\my-theme.t3theme.css", autofocus: true, "aria-label": "파일 경로" });
     const go = async () => { const t = await openFile(input.value.trim().replace(/^"|"$/g, "")); if (t) close(); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
     const close = dialog("파일 열기", () => [
-      h("p", {}, "브라우저에서는 파일 창을 띄울 수 없습니다. 열 .t3theme.css 파일의 전체 경로를 붙여 넣어 주세요."),
+      h("p", {}, "열려는 .t3theme.css 파일의 전체 경로를 붙여 넣어 주세요."),
       input,
       h("div", { class: "foot" }, h("button", { type: "button", class: "btn ghost", onclick: () => close() }, "취소"), h("button", { type: "button", class: "btn primary", onclick: go }, "열기")),
     ]);

@@ -18,9 +18,9 @@
   if (EMBED) document.documentElement.classList.add("embedded");
   const STATE_KEY = "t3ts" + (QS.get("k") ? ":" + QS.get("k") : "");
   // every panel tab sits in a dock: the left or right panel, the drawer under the canvas, or a window of its own
-  const DOCK_TABS = [["layers", "레이어"], ["assets", "에셋"], ["design", "디자인"], ["roles", "색 역할"], ["code", "코드"], ["problems", "문제"]];
+  const DOCK_TABS = [["layers", "레이어"], ["assets", "에셋"], ["design", "디자인"], ["roles", "색 역할"], ["syntax", "구문 강조"], ["code", "코드"], ["problems", "문제"]];
   const TAB_NAME = Object.fromEntries(DOCK_TABS);
-  const HOME = { layers: "left", assets: "left", design: "right", roles: "right", code: "bottom", problems: "bottom" };
+  const HOME = { layers: "left", assets: "left", design: "right", roles: "right", syntax: "right", code: "bottom", problems: "bottom" };
   const PLACES = ["left", "right", "bottom"];
   const PLACE_NAME = { left: "왼쪽 패널", right: "오른쪽 패널", bottom: "아래 패널", window: "새 창" };
   // one tab popped out into its own window (see "docks" below)
@@ -66,6 +66,7 @@
         f(m).then((res) => { if (res && res.type) emit({ ...res, reqId: m.reqId }); })
           .catch((e) => emit({ type: "toast", kind: "err", text: e.message, reqId: m.reqId }));
       },
+      fonts: () => call("GET", "api/fonts"),
       getState: () => { try { return JSON.parse(localStorage.getItem(STATE_KEY) || localStorage.getItem("t3ts") || "{}"); } catch { return {}; } },
       setState: (s) => { try { localStorage.setItem(STATE_KEY, JSON.stringify(s)); } catch {} },
     };
@@ -294,8 +295,8 @@
     const r = rule(sel, m, true);
     const i = r.props.findIndex((x) => x[0] === p);
     v = v == null ? "" : String(v).trim();
-    if (!v) { if (i >= 0) r.props.splice(i, 1); } else if (i >= 0) r.props[i][1] = v; else r.props.push([p, v]);
-    if (!r.props.length) S.model.rules.splice(S.model.rules.indexOf(r), 1);
+    if (!v) { if (i >= 0) { r.props.splice(i, 1); r.priority?.splice(i, 1); } } else if (i >= 0) r.props[i][1] = v; else r.props.push([p, v]);
+    if (!r.props.length && !r.target) S.model.rules.splice(S.model.rules.indexOf(r), 1);
     changed(commit);
   }
   const getProp = (p) => getPropOn(S.sel, S.selMode, p);
@@ -1613,12 +1614,16 @@
 
   // ================================================================ design and color roles
   /** Re-draw the design and color role tabs wherever they are on screen. */
-  function renderRight() { closePop(); refreshTab("design"); refreshTab("roles"); }
+  function renderRight() { closePop(); refreshTab("design"); refreshTab("roles"); refreshTab("syntax"); }
 
   function renderThemePanel(b) {
     const meta = S.model.meta;
     b.append(baseColorsSection());
     b.append(presetsSection());
+    b.append(section("CSS 기본 우선순위", {},
+      radios("기본 선언", [["normal", "일반"], ["important", "!important"]], S.model.important ? "important" : "normal",
+        v => { S.model.important = v === "important"; changed(true); renderRight(); }, { full: true }),
+      h("p", { class: "hint" }, "속성마다 따로 지정한 값은 유지해요.")));
     b.append(fillSection("채팅 배경", () => getPropOn(CHAT_BG, "all", "background"), (v, c) => setPropOn(CHAT_BG, "all", "background", v, c)));
     b.lastChild.append(h("p", { class: "hint" }, "그라데이션이나 이미지를 대화 뒤에 깔 수 있어요."));
     b.append(section("테마 정보", {},
@@ -1748,6 +1753,93 @@
   }
 
   // ---------------------------------------------------------------- inspector
+  let installedFamilies;
+  function systemFontPicker() {
+    const box = h("details", { class: "system-fonts" }, h("summary", {}, "설치된 글꼴"));
+    const list = h("div", { class: "font-results" });
+    const filter = h("input", { type: "search", placeholder: "글꼴 이름으로 검색해요", "aria-label": "설치된 글꼴 검색" });
+    const status = h("small", { class: "hint", role: "status" });
+    function draw() {
+      const query = filter.value.trim().toLowerCase();
+      const names = installedFamilies.filter(name => name.toLowerCase().includes(query));
+      status.textContent = names.length ? `${names.length}개 · 이 컴퓨터에 설치된 글꼴만 보여요. 파일에는 이름만 저장해요.` : "일치하는 글꼴이 없어요.";
+      list.replaceChildren(...names.map(name => {
+        const family = `"${name}", system-ui, sans-serif`;
+        return h("button", { type: "button", class: "btn ghost", style: { fontFamily: family }, onclick: () => {
+          setProp("font-family", family, true); renderRight();
+        } }, name);
+      }));
+    }
+    filter.addEventListener("input", draw);
+    box.addEventListener("toggle", async () => {
+      if (!box.open) return;
+      status.textContent = "글꼴을 불러오고 있어요.";
+      try {
+        installedFamilies ??= (await bridge.fonts()).families.sort((a, b) => a.localeCompare(b, "ko"));
+        draw();
+      } catch { status.textContent = "글꼴을 불러오지 못했습니다. 다시 열어 주세요."; }
+    });
+    box.append(filter, status, list);
+    return box;
+  }
+
+  function selectorSection(base, current) {
+    const boost = M.splitTop(base, ",").map(s => s.trim() + ":is(*,.t3-priority)").join(", ");
+    const input = h("textarea", { rows: 2, class: "selector-input", "aria-label": "CSS 선택자", spellcheck: "false" });
+    input.value = current?.target || base;
+    const status = h("div", { class: "hint", role: "status" });
+    const apply = h("button", { type: "button", class: "btn", onclick: () => commit(input.value) }, "적용");
+    function inspect(highlight) {
+      const sel = input.value.trim();
+      if (highlight) drawOverlays();
+      try {
+        if (!fdoc || !sel || /[{};]|\/\*/.test(sel)) throw Error();
+        const matches = fdoc.querySelectorAll(sel);
+        const conflict = S.model.rules.some(r => r !== current && r.mode === S.selMode && (r.target || r.sel) === sel);
+        status.textContent = conflict ? "같은 선택자가 이미 있어요." : sel.includes("::") ? "가상 요소는 개수를 셀 수 없어요." : "미리보기에서 " + matches.length + "개 일치";
+        if (highlight && overlays) for (let i = 0; i < Math.min(matches.length, 40); i++) box(matches[i], "sel2");
+        apply.disabled = conflict;
+      } catch {
+        status.textContent = "선택자 문법을 확인해 주세요.";
+        apply.disabled = true;
+      }
+      return !apply.disabled;
+    }
+    function commit(value) {
+      input.value = value.trim();
+      if (!inspect(false)) return;
+      const r = rule(base, S.selMode, true);
+      if (input.value === base) {
+        delete r.target;
+        if (!r.props.length) S.model.rules.splice(S.model.rules.indexOf(r), 1);
+      } else r.target = input.value;
+      changed(true); renderRight();
+    }
+    input.addEventListener("input", () => inspect(true));
+    input.addEventListener("focus", () => inspect(true));
+    input.addEventListener("blur", () => drawOverlays());
+    inspect(false);
+    const sec = section("CSS 선택자", {}, radios("선택자 방식",
+      [["base", "기본"], ["boost", "우선순위 강화"], ["custom", "사용자 지정"]],
+      !current?.target ? "base" : current.target === boost ? "boost" : "custom",
+      v => { if (v === "custom") { input.focus(); input.select(); } else commit(v === "base" ? base : boost); }, { full: true }),
+      input, h("div", { class: "row" }, status, h("span", { class: "spacer" }), apply));
+    if (current?.props.length) {
+      const details = h("details", { class: "priority-list" }, h("summary", {}, "속성별 !important"));
+      current.props.forEach(([name], i) => {
+        const pinned = current.priority?.[i];
+        details.append(h("div", { class: "grid2" }, h("span", { title: name }, name),
+          selectField(name + " 우선순위", pinned == null ? "" : String(pinned),
+            [["", "기본값"], ["true", "항상 사용"], ["false", "사용 안 함"]], value => {
+              (current.priority ||= [])[i] = value === "" ? null : value === "true";
+              changed(true);
+            })));
+      });
+      sec.append(details);
+    }
+    return sec;
+  }
+
   function renderInspector(b) {
     const s = S.sel;
     const cur = rule();
@@ -1764,6 +1856,8 @@
         iconBtn("trash", "이 요소에 준 스타일 지우기", () => { S.model.rules = S.model.rules.filter((x) => x !== cur); changed(true); renderRight(); }, { disabled: !cur, size: 14 })),
       h("div", { class: "sel-sel" }, s),
       radios("적용할 모드", [["all", "모든 모드"], ["dark", "다크만"], ["light", "라이트만"]].map(([v, l]) => [v, l, null, count(v) ? h("span", { class: "muted" }, ` ${count(v)}`) : null]), S.selMode, (v) => { S.selMode = v; persist(); renderRight(); }, { full: true })));
+
+    b.append(selectorSection(s, cur));
 
     // the element's colors first: that's what people come here to change
     const rel = RELATED[s];
@@ -1874,6 +1968,7 @@
       ...["Pretendard", "Inter", "Segoe UI", "Malgun Gothic", "Noto Sans KR", "JetBrains Mono", "D2Coding", "Cascadia Code"].map((f) => [`"${f}", system-ui, sans-serif`, f])];
     b.append(section("텍스트", {},
       colorField(getProp("color"), (v, c) => setProp("color", v, c), { label: "글자색", placeholder: "" }),
+      systemFontPicker(),
       h("div", { class: "row" }, selectField("글꼴", getProp("font-family"), fonts, (v) => setProp("font-family", v, true), { icon: "typography" })),
       h("div", { class: "grid2", style: { marginTop: "8px" } },
         selectField("굵기", getProp("font-weight"), [["", "기본 굵기"], ["300", "Light 300"], ["400", "Regular 400"], ["500", "Medium 500"], ["600", "Semibold 600"], ["700", "Bold 700"], ["800", "Extra 800"]], (v) => setProp("font-weight", v, true)),
@@ -1975,7 +2070,7 @@
     if (t === "code") requestAnimationFrame(() => codeEditor().focus());
   }
   // a new window's size: the code wide, the panels narrow and tall
-  const WIN_SIZE = { code: [860, 720], problems: [640, 420], layers: [320, 720], assets: [340, 640], design: [340, 800], roles: [380, 720] };
+  const WIN_SIZE = { code: [860, 720], problems: [640, 420], layers: [320, 720], assets: [340, 640], design: [340, 800], roles: [380, 720], syntax: [390, 720] };
   function popOut(t, at) {
     if (S.place[t] === "window") { chan.post({ type: "focus", tab: t }); return; }
     flush(); if (t === "code" && codeEd) codeEd.flush();
@@ -2265,7 +2360,7 @@
       add("디자이너가 고친 요소", ds);
       const mname = { all: "", dark: " (다크)", light: " (라이트)" };
       for (const r of (S.model && S.model.rules) || []) {
-        const head = M.prefixSelector(r.sel, r.mode) + " {";
+        const head = M.prefixSelector(r.target || r.sel, r.mode) + " {";
         const i = t.indexOf(head, ds);
         if (i >= 0 && (de < 0 || i < de)) out.push(["· " + (LABEL[r.sel] || r.sel) + (mname[r.mode] || ""), i, r.sel === S.sel && r.mode === S.selMode]);
       }
@@ -2279,7 +2374,7 @@
     flush();
     const go = (tries) => {
       const t = S.text || "", ds = t.indexOf(M.DESIGNER_START);
-      const i = ds < 0 ? -1 : t.indexOf(M.prefixSelector(r.sel, r.mode) + " {", ds);
+      const i = ds < 0 ? -1 : t.indexOf(M.prefixSelector(r.target || r.sel, r.mode) + " {", ds);
       if (i >= 0) openCode(i); else if (tries > 0) setTimeout(() => go(tries - 1), 150); else openCode();
     };
     go(8);
@@ -2331,7 +2426,47 @@
       typeof x.start === "number" ? h("button", { type: "button", class: "btn ghost small", onclick: () => openCode(x.start) }, "코드에서 보기") : null));
     b.append(list);
   }
+  function renderSyntax(b) {
+    const m = mode(), pal = palette();
+    const tokens = { keyword: "키워드", variable: "변수", function: "함수", string: "문자열", comment: "주석", type: "자료형", number: "숫자", operator: "연산자" };
+    const styles = S.model.syntax?.[m] || {};
+    function update(key, patch) {
+      const next = { ...styles[key], ...patch };
+      for (const k of Object.keys(next)) if (!next[k]) delete next[k];
+      if (patch && Object.keys(next).length) styles[key] = next; else delete styles[key];
+      const syntax = S.model.syntax ||= {};
+      if (Object.keys(styles).length) syntax[m] = styles; else delete syntax[m];
+      if (!Object.keys(syntax).length) delete S.model.syntax;
+      changed(true); renderRight();
+    }
+    const sample = h("pre", { class: "syntax-example", style: { backgroundColor: pal.canvas, color: pal.text } });
+    const sec = section("구문 강조 · " + modeName(m), {}, sample, h("p", { class: "hint" }, "예시에서 색과 글꼴을 확인해요. 빈 값은 테마 기본값을 따라요."));
+    const examples = { comment: "// 인사말\n", keyword: "const ", variable: "name", type: ": string ", operator: "= ", string: '"T3";\n', function: "greet", number: "(42);" };
+    for (const [key, code] of Object.entries(examples)) {
+      const v = styles[key] || {};
+      sample.append(h("span", { style: { color: v.color, fontStyle: v.font_style, fontWeight: v.font_weight } }, code));
+      const color = h("input", { class: "code", value: v.color || "", placeholder: "#RRGGBB", "aria-label": tokens[key] + " 색상", onchange: () => {
+        const value = color.value.trim();
+        if (value && !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value)) {
+          toast("색상은 # 뒤에 6자리 또는 8자리로 입력해 주세요.", "err"); color.value = v.color || ""; return;
+        }
+        update(key, { color: value });
+      } });
+      sec.append(h("div", { class: "syntax-token" },
+        h("div", { class: "row" }, h("strong", {}, tokens[key]), h("span", { class: "spacer" }),
+          h("input", { type: "color", value: (v.color || pal.text || "#888888").slice(0, 7), "aria-label": tokens[key] + " 색 선택",
+            oninput: e => { color.value = e.target.value; sample.children[Object.keys(examples).indexOf(key)].style.color = color.value; },
+            onchange: e => update(key, { color: e.target.value }) }), color,
+          h("button", { type: "button", class: "btn ghost", onclick: () => update(key, null) }, "초기화")),
+        h("div", { class: "grid2" },
+          selectField("기울기", v.font_style || "", [["", "기본 기울기"], ["normal", "보통"], ["italic", "기울임"]], x => update(key, { font_style: x })),
+          selectField("굵기", String(v.font_weight || ""), [["", "기본 굵기"], ["400", "보통"], ["700", "굵게"]], x => update(key, { font_weight: Number(x) })))));
+    }
+    b.append(sec);
+  }
+
   const TAB_DRAW = {
+    syntax: renderSyntax,
     layers: (b) => renderLayers(b), assets: (b) => renderAssets(b), roles: (b) => renderRoles(b), problems: renderProblems,
     design: (b) => (S.sel ? renderInspector(b) : renderThemePanel(b)),
   };

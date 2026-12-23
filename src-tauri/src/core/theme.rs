@@ -38,6 +38,10 @@ pub struct Parsed {
     pub colors: Colors,
     pub fonts: Vec<Font>,
     pub rules: Vec<Rule>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub syntax: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub important: Option<bool>,
     /// the user's own CSS outside the managed regions, verbatim
     pub raw: String,
     /// what T3 gets (before asset inlining)
@@ -283,10 +287,10 @@ fn strip_quotes(s: &str) -> &str {
     }
 }
 
-fn parse_designer(text: &str, from: usize, to: usize, u16: &U16Map, diags: &mut Vec<Diagnostic>) -> (Vec<Font>, Vec<Rule>) {
+fn parse_designer(default: Option<bool>, text: &str, from: usize, to: usize, u16: &U16Map, diags: &mut Vec<Diagnostic>) -> (Vec<Font>, Vec<Rule>) {
     let mut fonts = Vec::new();
     let mut rules: Vec<Rule> = Vec::new();
-    let (_, found, _) = scan(text, from, to);
+    let (comments, found, _) = scan(text, from, to);
     for r in found {
         let body = blank(&text[r.open + 1..r.close]);
         if r.selector.eq_ignore_ascii_case("@font-face") {
@@ -332,10 +336,29 @@ fn parse_designer(text: &str, from: usize, to: usize, u16: &U16Map, diags: &mut 
                 .join(", ")
         };
         let props = parse_decls(&body);
-        if let Some(existing) = rules.iter_mut().find(|x| x.sel == sel && x.mode == mode) {
+        let meta = comments.iter().rev().find(|c| c.end <= r.sel_start)
+            .filter(|c| text[c.end..r.sel_start].trim().is_empty())
+            .and_then(|c| c.body.trim().strip_prefix("@rule "))
+            .and_then(|s| serde_json::from_str::<(String, Vec<Option<bool>>)>(s).ok());
+        let (base, saved) = meta.unwrap_or_else(|| (sel.clone(), vec![]));
+        let target = (sel != base).then_some(sel);
+        let mut priority = Vec::new();
+        if let Some(default) = default {
+            // The actual declaration wins over stale editor metadata after a code edit.
+            for part in split_top(&body, ';') {
+                let Some((key, value)) = part.split_once(':') else { continue };
+                if key.trim().is_empty() { continue; }
+                let used = IMPORTANT_END.is_match(js_trim(value));
+                let inherited = default && !key.trim().starts_with("--");
+                let pinned = saved.get(priority.len()).is_some_and(Option::is_some);
+                priority.push((pinned || used != inherited).then_some(used));
+            }
+        }
+        if let Some(existing) = rules.iter_mut().find(|x| x.sel == base && x.mode == mode && x.target == target) {
             existing.props.extend(props);
+            existing.priority.extend(priority);
         } else {
-            rules.push(Rule { sel, mode: mode.into(), props });
+            rules.push(Rule { sel: base, mode: mode.into(), props, priority, target });
         }
     }
     (fonts, rules)
@@ -377,8 +400,30 @@ fn squeeze_newlines(s: &str) -> String {
     out
 }
 
-/// Parse a .t3theme.css document.
-pub fn parse(text: &str) -> Parsed {
+fn valid_syntax(value: &Value) -> bool {
+    let Some(modes) = value.as_object() else { return false };
+    modes.iter().all(|(mode, tokens)| {
+        matches!(mode.as_str(), "dark" | "light") && tokens.as_object().is_some_and(|tokens| {
+            tokens.iter().all(|(name, style)| {
+                !name.is_empty() && name != "__proto__" && style.as_object().is_some_and(|fields| {
+                    fields.iter().all(|(key, v)| match key.as_str() {
+                        "color" => v.as_str().is_some_and(|s| matches!(s.len(), 7 | 9) && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())),
+                        "font_style" => matches!(v.as_str(), Some("italic" | "normal")),
+                        "font_weight" => matches!(v.as_u64(), Some(400 | 700)),
+                        _ => false,
+                    })
+                })
+            })
+        })
+    })
+}
+
+// Keep the original format API for legacy templates and callers.
+pub fn parse(text: &str) -> Parsed { parse_document(text, false) }
+
+pub fn parse_editor(text: &str) -> Parsed { parse_document(text, true) }
+
+fn parse_document(text: &str, editing: bool) -> Parsed {
     let d = data();
     let u16 = U16Map::new(text);
     let len16 = u16.at(text.len());
@@ -426,12 +471,24 @@ pub fn parse(text: &str) -> Parsed {
     // designer region (between marker comments)
     let start_c = comments.iter().find(|c| c.body.contains(DESIGNER_START));
     let end_c = start_c.and_then(|s| comments.iter().find(|c| c.start > s.start && c.body.contains(DESIGNER_END)));
+    let mut important = editing.then_some(false);
+    let mut syntax = None;
     let mut designer_range: Option<(usize, usize)> = None;
     let (mut fonts, mut drules) = (Vec::new(), Vec::new());
     match (start_c, end_c) {
         (Some(s), Some(e)) => {
+            for c in comments.iter().filter(|c| c.start >= s.end && c.end <= e.start) {
+                if let Some(value) = c.body.trim().strip_prefix("@important ") {
+                    if let Ok(v) = value.parse::<bool>() { important = Some(v); }
+                }
+                let Some(json) = c.body.trim().strip_prefix("@syntax ") else { continue };
+                match serde_json::from_str::<Value>(json) {
+                    Ok(value) if syntax.is_none() && valid_syntax(&value) => syntax = Some(value),
+                    _ => diagnostics.push(diag(u16.at(c.start), u16.at(c.end), "error", "구문 강조 설정의 형식이나 중복 여부를 확인해 주세요.".into())),
+                }
+            }
             designer_range = Some((s.start, e.end));
-            (fonts, drules) = parse_designer(text, s.end, e.start, &u16, &mut diagnostics);
+            (fonts, drules) = parse_designer(important, text, s.end, e.start, &u16, &mut diagnostics);
         }
         (Some(s), None) => {
             diagnostics.push(diag(u16.at(s.start), u16.at(s.end), "warning", "@designer-end 주석이 없습니다".into()));
@@ -556,7 +613,7 @@ pub fn parse(text: &str) -> Parsed {
     if colors.get(&meta.appearance).is_empty() && css.is_empty() {
         diagnostics.push(diag(at.0, at.1, "error", format!(".t3-colors-{} 블록에 색이 하나도 없습니다", meta.appearance)));
     }
-    Parsed { meta, colors, fonts, rules: drules, raw, css, local_urls, diagnostics }
+    Parsed { meta, colors, fonts, syntax, important, rules: drules, raw, css, local_urls, diagnostics }
 }
 
 // ---------------------------------------------------------------- assets
@@ -755,6 +812,9 @@ pub fn build(parsed: &Parsed, base_dir: Option<&Path>) -> Built {
     theme.insert("version".into(), Value::from(1));
     theme.insert("name".into(), Value::String(meta.name.clone()));
     theme.insert("appearance".into(), Value::String(meta.appearance.clone()));
+    if let Some(syntax) = &parsed.syntax {
+        theme.insert("syntax".into(), syntax.clone());
+    }
     theme.insert("colors".into(), full(&meta.appearance));
     if !parsed.colors.get(other).is_empty() {
         let mut variants = Map::new();
@@ -786,6 +846,8 @@ pub fn to_model(p: &Parsed) -> Model {
         colors: p.colors.clone(),
         fonts: p.fonts.clone(),
         rules: p.rules.clone(),
+        important: p.important,
+        syntax: p.syntax.clone(),
         raw: p.raw.clone(),
     }
 }
@@ -823,9 +885,11 @@ pub fn template(id: &str, name: &str, appearance: &str, full: bool, both_modes: 
         colors,
         fonts: vec![],
         rules: vec![
-            Rule { sel: "[data-user-message-bubble]".into(), mode: "all".into(), props: vec![px("border-radius", "14px")] },
-            Rule { sel: ".chat-markdown-codeblock".into(), mode: "all".into(), props: vec![px("border-radius", "10px")] },
+            Rule { sel: "[data-user-message-bubble]".into(), mode: "all".into(), props: vec![px("border-radius", "14px")], ..Rule::default() },
+            Rule { sel: ".chat-markdown-codeblock".into(), mode: "all".into(), props: vec![px("border-radius", "10px")], ..Rule::default() },
         ],
+        important: None,
+        syntax: None,
         raw: SAMPLE_RAW.into(),
     })
 }
@@ -898,7 +962,13 @@ pub fn from_json(json: &str, fallback_id: &str) -> Result<String, String> {
     } else {
         SAMPLE_RAW.to_string()
     };
+    let syntax = get("syntax").filter(|v| !v.is_null()).cloned();
+    if syntax.as_ref().is_some_and(|s| !valid_syntax(s)) {
+        return Err("구문 강조 설정 형식을 확인해 주세요.".into());
+    }
     Ok(serialize(&Model {
+        important: None,
+        syntax,
         meta: Meta { id, name, appearance: appearance.into() },
         colors,
         fonts: vec![],
@@ -910,6 +980,45 @@ pub fn from_json(json: &str, fallback_id: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editor_preserves_priorities_and_selector_origin() {
+        let old = template("demo", "Demo", "dark", true, true)
+            .replace("14px !important;", "14px; color: red !important; --tone: blue !important;");
+        let mut m = to_model(&parse_editor(&old));
+        assert_eq!(m.rules[0].priority, vec![None, Some(true), Some(true)]);
+        m.rules[0].target = Some(".sample:is(.a,.b)".into());
+        m.rules[0].mode = "light".into();
+        let text = serialize(&m);
+        assert!(text.contains(":root:not(.dark) .sample:is(.a,.b) {"));
+        assert!(text.contains("border-radius: 14px;"));
+        assert!(text.contains("--tone: blue !important;"));
+        assert_eq!(to_model(&parse_editor(&text)), m);
+        let modified = parse_editor(&text.replace("red !important", "red"));
+        assert_eq!(modified.rules[0].priority[1], Some(false));
+        let mut changed = to_model(&modified);
+        changed.important = Some(true);
+        let saved = serialize(&changed);
+        assert!(saved.contains("color: red;"));
+        assert!(saved.contains("border-radius: 14px !important;"));
+    }
+
+    #[test]
+    fn syntax_survives_import_edit_and_publish() {
+        let syntax = serde_json::json!({
+            "light":{"keyword":{"color":"#013456","font_weight":700}},
+            "dark":{"comment":{"font_style":"italic"},"variable.member":{"color":"#abcdef80"}}
+        });
+        let input = serde_json::json!({"id":"demo","name":"Demo","appearance":"light","syntax":syntax});
+        let text = from_json(&input.to_string(), "demo").unwrap();
+        let model = to_model(&parse(&text));
+        assert_eq!(model.syntax.as_ref(), Some(&syntax));
+        let saved = serialize(&super::super::host::clean_model(&serde_json::to_value(model).unwrap()));
+        assert_eq!(build(&parse(&saved), None).theme["syntax"], syntax);
+        for bad in ["#fff", "red", "#GGGGGG"] {
+            assert!(has_errors(&parse(&saved.replace("#013456", bad)).diagnostics));
+        }
+    }
 
     #[test]
     fn blank_keeps_utf16_length() {

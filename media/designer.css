@@ -415,3 +415,20 @@ button.crumb:hover { background: var(--panel-hi); color: var(--text); }
 .seg button:disabled { opacity: .35; cursor: default; }
 .seg button:disabled:hover { color: var(--text-3); }
 .align-box .hint { margin: 6px 0 0; }
+
+/* Selector, syntax and local font controls */
+.selector-input, .system-fonts input {
+  width: 100%; box-sizing: border-box; padding: 7px; margin: 6px 0;
+  background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 6px;
+}
+.selector-input { resize: vertical; font: 12px/1.5 monospace; }
+.system-fonts, .priority-list { margin: 8px 0; }
+.system-fonts summary, .priority-list summary { cursor: pointer; padding: 5px 0; }
+.font-results { display: grid; max-height: 210px; overflow: auto; }
+.font-results button { justify-content: flex-start; overflow: hidden; }
+.priority-list .grid2 { margin-top: 5px; align-items: center; }
+.priority-list span { overflow: hidden; text-overflow: ellipsis; }
+.syntax-token { display: grid; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.syntax-token input[type=color] { width: 24px; height: 24px; padding: 0; border: none; cursor: pointer; }
+.syntax-token input.code { width: 80px; min-width: 0; color: inherit; background: transparent; border: none; }
+.syntax-example { padding: 12px; border-radius: 8px; white-space: pre-wrap; font: 13px/1.6 monospace; }

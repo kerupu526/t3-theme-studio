@@ -98,6 +98,17 @@ async fn studio_api() {
     assert_eq!(r.status, 200);
     assert!(r.body.contains("window.__T3_CFG__") && r.body.contains("T3Model"));
 
+    // System font discovery never returns file paths and requires the document token.
+    let denied = blocking(move || request(port, "GET", "/d/1/api/fonts", &[], None)).await;
+    assert_eq!(denied.status, 403);
+    let t = tok.clone();
+    let fonts = blocking(move || request(port, "GET", "/d/1/api/fonts", &[("X-Token", &t)], None)).await;
+    assert_eq!(fonts.status, 200);
+    let payload: Value = serde_json::from_str(&fonts.body).unwrap();
+    let families = payload["families"].as_array().unwrap();
+    assert!(families.iter().all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty())));
+    assert!(families.windows(2).all(|pair| pair[0].as_str() < pair[1].as_str()));
+
     // SSE: the hello comment, then pushed messages
     let t = tok.clone();
     let sse = std::thread::spawn(move || {

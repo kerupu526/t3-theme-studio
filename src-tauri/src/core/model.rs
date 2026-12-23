@@ -53,6 +53,10 @@ pub struct Rule {
     pub sel: String,
     pub mode: String,
     pub props: Vec<(String, String)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub priority: Vec<Option<bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -61,6 +65,10 @@ pub struct Model {
     pub colors: Colors,
     pub fonts: Vec<Font>,
     pub rules: Vec<Rule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub syntax: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub important: Option<bool>,
     pub raw: String,
 }
 
@@ -141,15 +149,26 @@ pub fn designer_css(model: &Model, important: bool) -> String {
             f.src
         );
     }
+    if let Some(default) = model.important {
+        out += &format!("/* @important {default} */\n");
+    }
+    if let Some(syntax) = &model.syntax {
+        let json = syntax.to_string().replace('/', "\\u002f").replace('@', "\\u0040");
+        out += &format!("/* @syntax {json} */\n");
+    }
     for r in &model.rules {
-        let props: Vec<_> = r.props.iter().filter(|(p, v)| !p.is_empty() && !js_trim(v).is_empty()).collect();
-        if props.is_empty() || r.sel.is_empty() {
+        let props: Vec<_> = r.props.iter().enumerate().filter(|(_, (p, v))| !p.is_empty() && !js_trim(v).is_empty()).collect();
+        if (props.is_empty() && r.target.is_none()) || r.sel.is_empty() {
             continue;
         }
-        out += &format!("{} {{\n", prefix_selector(&r.sel, &r.mode));
-        for (p, v) in props {
+        if r.target.is_some() || r.priority.iter().any(Option::is_some) {
+            let meta = serde_json::json!([r.sel, r.priority]).to_string().replace('/', "\\u002f").replace('@', "\\u0040");
+            out += &format!("/* @rule {meta} */\n");
+        }
+        out += &format!("{} {{\n", prefix_selector(r.target.as_ref().unwrap_or(&r.sel), &r.mode));
+        for (i, (p, v)) in props {
             let val = IMPORTANT_END.replace(js_trim(v), "");
-            let imp = if important && !p.starts_with("--") { " !important" } else { "" };
+            let imp = if r.priority.get(i).copied().flatten().unwrap_or(important && !p.starts_with("--")) { " !important" } else { "" };
             out += &format!("  {p}: {val}{imp};\n");
         }
         out += "}\n";
@@ -160,7 +179,7 @@ pub fn designer_css(model: &Model, important: bool) -> String {
 pub fn designer_block(model: &Model) -> String {
     format!(
         "\n/* {DESIGNER_START} — GUI 디자이너가 관리하는 영역 (직접 고쳐도 되지만 단순 규칙만 유지돼요) */\n{}/* {DESIGNER_END} */\n",
-        designer_css(model, true)
+        designer_css(model, model.important.unwrap_or(true))
     )
 }
 
