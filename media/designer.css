@@ -428,11 +428,18 @@ button.crumb:hover { background: var(--panel-hi); color: var(--text); }
 .font-results button { justify-content: flex-start; overflow: hidden; }
 .priority-list .grid2 { margin-top: 5px; align-items: center; }
 .priority-list span { overflow: hidden; text-overflow: ellipsis; }
-.syntax-token { display: grid; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--line); }
-.syntax-token input[type=color] { width: 24px; height: 24px; padding: 0; border: none; cursor: pointer; }
-.syntax-token input.code { width: 80px; min-width: 0; color: inherit; background: transparent; border: none; }
-.syntax-example { max-height: 220px; overflow: auto; white-space: pre; padding: 12px; border-radius: 8px; font: 12px/1.6 monospace; }
 .selector-input:read-only { color: var(--text-2); background: var(--panel); cursor: text; }
-.syntax-example [data-token] { cursor: pointer; }
+.syntax-panel .hint { margin: 6px 0; color: var(--text-2); }
+.syntax-example { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border-radius: 8px; font: 12px/1.65 var(--mono); scrollbar-width: thin; scrollbar-color: #8887 transparent; }
+.syntax-example [data-token] { cursor: pointer; border-radius: 3px; }
 .syntax-example [data-token]:hover { text-decoration: underline; }
-.syntax-example .selected { outline: 1px solid var(--blue); border-radius: 2px; }
+.syntax-example .selected { background: color-mix(in srgb, currentColor 16%, transparent); }
+.syntax-token { display: grid; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
+.syntax-chip { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1px solid #8886; margin-left: 4px; cursor: pointer; }
+.syntax-picker { display: grid; gap: 8px; padding: 10px; background: var(--bg); border-radius: 8px; }
+.syntax-picker label { display: grid; grid-template-columns: 12px 1fr 24px; gap: 8px; align-items: center; color: var(--text-2); }
+.syntax-picker output { text-align: right; font-variant-numeric: tabular-nums; }
+.syntax-picker input { appearance: none; width: 100%; min-width: 0; margin: 5px 0; height: 8px; border-radius: 5px; cursor: pointer; }
+.syntax-picker input::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; border-radius: 50%; background: white; box-shadow: 0 1px 4px #0008; }
+.syntax-info { padding-top: 10px; color: var(--text-2); line-height: 1.6; }
+.syntax-info summary { cursor: pointer; }

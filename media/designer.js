@@ -2574,27 +2574,59 @@ sealed class Log<T> : ILog<T> {
     requestAnimationFrame(() => {
       if (sample.isConnected) sample.scrollTo(...syntaxScroll);
     });
-    const sec = section("구문 강조 · " + modeName(m), {}, h("strong", {}, "C# 예제"),
-      h("p", { class: "hint" }, "코드에서 바꿀 부분을 누르거나 아래 목록에서 골라 보세요."), sample,
-      selectField("구문 요소", key, Object.entries(tokens), choose));
-    const info = h("div", {},
-      h("p", { class: "hint" }, "채팅 코드 블록의 기본색을 기준으로 바꿔요. 같은 색을 쓰는 항목은 함께 바뀌며, 언어와 T3 Code 버전에 따라 결과가 달라질 수 있어요."),
-      h("p", { class: "hint" }, "클래스·구조체·열거형·인터페이스·제네릭은 자료형으로, 배열 기호는 괄호로 표시해요."));
+    const sec = section("구문 강조", { acts: h("span", { class: "hint" }, "C# · " + modeName(m)) },
+      sample, h("p", { class: "hint" }, "예제에서 단어를 눌러 색을 바꿀 수 있어요."));
+    sec.classList.add("syntax-panel");
+    const info = h("details", { class: "syntax-info" }, h("summary", {}, "어떤 부분이 함께 바뀌나요?"),
+      h("p", {}, "채팅 코드 블록에서 기본색이 같은 부분은 함께 바뀌어요. 언어와 T3 Code 버전에 따라 결과가 달라질 수 있어요."),
+      h("p", {}, "클래스·구조체·열거형·인터페이스·제네릭은 자료형으로, 배열 기호는 괄호로 표시해요."));
     {
       const v = styles[key] || (m === "light" && key === "variable.parameter" && styles.punctuation) || {};
-      const color = h("input", { class: "code", value: v.color || "", placeholder: CFG.syntaxColors[m][key], "aria-label": tokens[key] + " 색상", onchange: () => {
+      const base = CFG.syntaxColors[m][key], initial = v.color || base;
+      const color = h("input", { class: "code", value: initial, spellcheck: "false", "aria-label": tokens[key] + " 색상" });
+      const picker = h("div", { class: "syntax-picker", hidden: true });
+      const chip = h("button", { type: "button", class: "syntax-chip", "aria-label": tokens[key] + " 색 선택",
+        "aria-expanded": "false", onclick: () => {
+          picker.hidden = !picker.hidden;
+          chip.setAttribute("aria-expanded", String(!picker.hidden));
+          if (picker.hidden) preview(initial);
+        } });
+      const sliders = ["R", "G", "B"].map((label, i) => {
+        const value = h("output");
+        const range = h("input", { type: "range", min: 0, max: 255, "aria-label": label,
+          oninput: () => preview("#" + sliders.map(x => Number(x.range.value).toString(16).padStart(2, "0")).join("") + color.value.slice(7)) });
+        picker.append(h("label", {}, label, range, value));
+        return { range, value };
+      });
+      function preview(hex) {
+        color.value = hex;
+        chip.style.backgroundColor = hex;
+        for (const el of sample.querySelectorAll(".selected")) el.style.color = hex;
+        const rgb = hex.slice(1, 7).match(/../g).map(x => parseInt(x, 16));
+        sliders.forEach(({ range, value }, i) => {
+          range.value = value.textContent = rgb[i];
+          const stop = n => "rgb(" + rgb.map((x, j) => i === j ? n : x).join(",") + ")";
+          range.style.background = "linear-gradient(to right," + stop(0) + "," + stop(255) + ")";
+        });
+      }
+      preview(initial);
+      const valid = x => /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(x);
+      color.oninput = () => { if (valid(color.value)) preview(color.value); };
+      color.onchange = () => {
         const value = color.value.trim();
-        if (value && !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value)) {
-          toast("색상은 # 뒤에 6자리 또는 8자리로 입력해 주세요.", "err"); color.value = v.color || ""; return;
+        if (value && !valid(value)) {
+          toast("색상은 # 뒤에 6자리 또는 8자리로 입력해 주세요.", "err"); preview(initial); return;
         }
-        update(key, { color: value });
-      } });
+        if (picker.hidden) update(key, { color: value });
+        else preview(value || base);
+      };
+      picker.append(h("div", { class: "row" }, h("span", { class: "spacer" }),
+        h("button", { class: "btn ghost", onclick: () => chip.click() }, "취소"),
+        h("button", { class: "btn primary", onclick: () => update(key, { color: color.value }) }, "적용")));
       sec.append(h("div", { class: "syntax-token" },
-        h("div", { class: "row" }, h("strong", {}, tokens[key]), h("span", { class: "spacer" }),
-          h("input", { type: "color", value: (v.color || CFG.syntaxColors[m][key]).slice(0, 7), "aria-label": tokens[key] + " 색 선택",
-            oninput: e => { color.value = e.target.value; for (const el of sample.querySelectorAll('[data-token="' + key + '"]')) el.style.color = color.value; },
-            onchange: e => update(key, { color: e.target.value }) }), color,
+        h("div", { class: "row" }, selectField("구문 요소", key, Object.entries(tokens), choose),
           h("button", { type: "button", class: "btn ghost", onclick: () => update(key, null) }, "초기화")),
+        h("div", { class: "fld" }, chip, color), picker,
         h("div", { class: "grid2" },
           selectField("기울기", v.font_style || "", [["", "기본 기울기"], ["normal", "보통"], ["italic", "기울임"]], x => update(key, { font_style: x })),
           selectField("굵기", String(v.font_weight || ""), [["", "기본 굵기"], ["400", "보통"], ["700", "굵게"]], x => update(key, { font_weight: Number(x) })))));
