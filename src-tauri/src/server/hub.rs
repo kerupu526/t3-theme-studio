@@ -560,10 +560,9 @@ impl Hub {
                 let f = Self::require_theme(b.get("file").unwrap_or(&Value::Null))?;
                 let trash = Self::need(&self.hooks.trash, "휴지통으로 보내기")?;
                 {
-                    let mut inner = self.inner.lock().unwrap();
-                    let ns: Vec<u32> = inner.docs.values().filter(|d| same_path(&d.file, &f)).map(|d| d.n).collect();
-                    for n in ns {
-                        self.close_doc(&mut inner, n);
+                    let inner = self.inner.lock().unwrap();
+                    if inner.docs.values().any(|d| same_path(&d.file, &f)) {
+                        return Err("열려 있는 테마입니다. 먼저 탭을 닫아 주세요.".into());
                     }
                 }
                 trash(f.clone()).await?;

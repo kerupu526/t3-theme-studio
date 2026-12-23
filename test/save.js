@@ -36,12 +36,13 @@ async function test() {
     tabEl: { remove() {} }, viewEl: { style: {}, remove() {} },
   };
   const S = { tabs: [tab], current: "home" };
-  const close = vm.runInNewContext(
-    shell.slice(shell.indexOf("  async function closeTab"), shell.indexOf("  function tabMenu")) + "\ncloseTab",
-    { S, tabById: () => S.tabs[0], toast: msg => errors.push(msg), fail: assert.fail,
+  const { closeTab: close, trashFile } = vm.runInNewContext(
+    shell.slice(shell.indexOf("  async function closeTab"), shell.indexOf("  function tabMenu")) + "\n({closeTab, trashFile})",
+    { S, tabById: () => S.tabs[0], tabByFile: () => S.tabs[0], refreshHome() {}, toast: msg => errors.push(msg), fail: assert.fail,
       api: async (_, url) => closed.push(url) }
   );
-  const closing = close(1);
+  tab.n = 1;
+  const closing = trashFile(tab);
   await close(1);
   assert.equal(S.tabs.length, 1);
   calls[1].respond(false);
@@ -49,11 +50,11 @@ async function test() {
   assert.match(errors[0], /Demo/);
   assert.equal(S.tabs.length, 1);
   assert.deepEqual(closed, []);
-  const retry = close(1);
+  const retry = trashFile(tab);
   assert.deepEqual(calls[2].body, calls[1].body);
   calls[2].respond(true);
   await retry;
-  assert.deepEqual(closed, ["/api/close"]);
+  assert.deepEqual(closed, ["/api/close", "/api/trash"]);
   assert.equal(S.tabs.length, 0);
 
   const messages = [];
@@ -78,6 +79,25 @@ async function test() {
   confirm({ tab: "code" });
   await again;
   assert.equal(panels.panelSaves.size, 0);
+
+  const window = {}, events = [];
+  let rejectSave;
+  const context = {
+    window, PANEL: "code", chan: { post: m => events.push(m.type) },
+    closeSelf: () => events.push("closed"), toast: msg => events.push(msg),
+    saveLocal: () => new Promise((_, reject) => { rejectSave = reject; }),
+  };
+  const start = source.indexOf("    let closingPanel = false;");
+  vm.runInNewContext(source.slice(start, source.indexOf("\n  }", start)), context);
+  const pending = window.__t3panelClose();
+  await window.__t3panelClose();
+  assert.deepEqual(events, []);
+  rejectSave(new Error("disk full"));
+  await pending;
+  assert.deepEqual(events, ["disk full"]);
+  context.saveLocal = async () => {};
+  await window.__t3panelClose();
+  assert.deepEqual(events, ["disk full", "gone", "closed"]);
 }
 
 const timeout = setTimeout(() => assert.fail("save did not settle"), 5000);

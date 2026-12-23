@@ -175,22 +175,32 @@
   }
   async function closeTab(n) {
     const t = tabById(n);
-    if (!t || t.closing) return;
+    if (!t || t.closing) return false;
     t.closing = true;
-    try { await t.frame.contentWindow.__t3studio?.flush(); }
+    try {
+      await t.frame.contentWindow.__t3studio?.flush();
+      await api("POST", "/api/close", { n });
+    }
     catch (e) {
       t.closing = false;
       toast(`${t.name} 탭을 닫지 않았습니다. ${e.message}`, "err");
-      return;
+      return false;
     }
     const i = S.tabs.indexOf(t);
-    if (i < 0) return;
+    if (i < 0) return false;
     S.tabs.splice(i, 1);
     t.tabEl.remove();
     t.viewEl.style.display = "none";
     if (S.current === n) select(S.tabs[i] ? S.tabs[i].n : S.tabs[i - 1] ? S.tabs[i - 1].n : "home");
     t.viewEl.remove();
-    api("POST", "/api/close", { n }).catch(fail);
+    return true;
+  }
+  async function trashFile(x) {
+    const t = tabByFile(x.file);
+    if (t && !(await closeTab(t.n))) return;
+    if (tabByFile(x.file)) return;
+    try { await api("POST", "/api/trash", { file: x.file }); toast(`'${x.name}'을(를) 휴지통으로 보냈습니다`); } catch (e) { fail(e); }
+    refreshHome(true);
   }
   function tabMenu(t, x, y) {
     openMenu(x, y, [
@@ -567,10 +577,7 @@
         h("button", { type: "button", class: "btn ghost", autofocus: true, onclick: () => close() }, "취소"),
         h("button", { type: "button", class: "btn danger", onclick: async () => {
           close();
-          const t = tabByFile(x.file);
-          if (t) closeTab(t.n);
-          try { await api("POST", "/api/trash", { file: x.file }); toast(`'${x.name}'을(를) 휴지통으로 보냈습니다`); } catch (e) { fail(e); }
-          refreshHome(true);
+          await trashFile(x);
         } }, ic("trash", 15), "휴지통으로 보내기")),
     ]);
   }

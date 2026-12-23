@@ -70,7 +70,9 @@ async fn studio_api() {
     let t1 = t3studio::core::theme::template("neon", "Neon", "dark", true, true);
     let src = tmp.join("neon.t3theme.css");
     std::fs::write(&src, &t1).unwrap();
-    let hub = start_hub(options(&tmp, 47831)).await.unwrap();
+    let mut opts = options(&tmp, 47831);
+    opts.hooks.trash = Some(Box::new(|_| panic!("open files must not reach the trash hook")));
+    let hub = start_hub(opts).await.unwrap();
     let port = hub.port;
     let htok = token_of(&hub.url);
 
@@ -234,6 +236,14 @@ async fn studio_api() {
     let j: Value = serde_json::from_str(&r.body).unwrap();
     assert_eq!(j["text"], other.as_str());
     assert_eq!(j["model"]["meta"]["name"], "Outside");
+
+    // Trashing an open document must never bypass the editor's save handshake.
+    let ht = htok.clone();
+    let file = src.clone();
+    let r = blocking(move || request(port, "POST", "/api/trash", &[("X-Token", &ht)], Some(&json!({ "file": file })))).await;
+    assert_eq!(r.status, 400);
+    assert!(r.body.contains("먼저 탭을 닫아 주세요"));
+    assert_eq!(std::fs::read_to_string(&src).unwrap(), other);
 
     // closing the tab
     let ht = htok.clone();

@@ -3,7 +3,7 @@
 //! window buttons in shell.js.
 use crate::Args;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use t3studio::server::hub::BoxFut;
 use t3studio::server::{start_hub, HubHandle, Hooks, Options};
@@ -146,22 +146,13 @@ fn panel_window(app: &AppHandle, origin: &str, url: &tauri::Url, features: NewWi
         });
     }
     tune_webview(&w);
-    // the close button lets the page hand its tab back to the designer first (it then closes itself);
-    // pressing it again closes the window regardless
-    let asked = Arc::new(AtomicBool::new(false));
+    // The editor destroys the window only after saving. A timeout cannot distinguish
+    // a slow write from a failed one. Before initialization there are no edits.
     let w2 = w.clone();
     w.on_window_event(move |e| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = e {
-            if !asked.swap(true, Ordering::Relaxed) {
-                api.prevent_close();
-                let _ = w2.eval("window.__t3panelClose && window.__t3panelClose()");
-                // the page destroys its window itself; if it didn't (stuck, no IPC), the window still goes
-                let w3 = w2.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(1500));
-                    let _ = w3.destroy();
-                });
-            }
+            api.prevent_close();
+            let _ = w2.eval("if (window.__t3panelClose) window.__t3panelClose(); else window.__TAURI__.window.getCurrentWindow().destroy()");
         }
     });
     Some(w)

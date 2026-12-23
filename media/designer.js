@@ -2878,8 +2878,11 @@
     hb(); setInterval(hb, 1000);
     window.addEventListener("pagehide", () => { if (codeEd) codeEd.flush(); flush(); chan.post({ type: "gone", tab: PANEL }); });
     // the desktop app asks first when its close button is pressed (src-tauri/src/app.rs)
+    let closingPanel = false;
     window.__t3panelClose = async () => {
-      try { await saveLocal(); } catch (e) { toast(e.message, "err"); return; }
+      if (closingPanel) return;
+      closingPanel = true;
+      try { await saveLocal(); } catch (e) { closingPanel = false; toast(e.message, "err"); return; }
       chan.post({ type: "gone", tab: PANEL }); closeSelf();
     };
   }
