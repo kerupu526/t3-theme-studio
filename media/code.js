@@ -199,6 +199,7 @@
     return {
       el, ready, setText, setDiagnostics,
       flush: send,
+      hasPending: () => timer !== null,
       focus: () => ready.then(() => editor && editor.focus()),
       reveal: (offset) => ready.then(() => {
         if (!editor) return;

@@ -175,16 +175,22 @@
   }
   async function closeTab(n) {
     const t = tabById(n);
-    if (!t) return;
-    // send any edit still waiting in the designer's debounce before the server side goes away
-    let pending = false;
-    try { const w = t.frame.contentWindow; pending = !!(w.__t3studio && w.__t3studio.flush()); } catch {}
+    if (!t || t.closing) return;
+    t.closing = true;
+    try { await t.frame.contentWindow.__t3studio?.flush(); }
+    catch (e) {
+      t.closing = false;
+      toast(`${t.name} 탭을 닫지 않았습니다. ${e.message}`, "err");
+      return;
+    }
     const i = S.tabs.indexOf(t);
+    if (i < 0) return;
     S.tabs.splice(i, 1);
     t.tabEl.remove();
     t.viewEl.style.display = "none";
     if (S.current === n) select(S.tabs[i] ? S.tabs[i].n : S.tabs[i - 1] ? S.tabs[i - 1].n : "home");
-    setTimeout(() => { t.viewEl.remove(); api("POST", "/api/close", { n }).catch(() => {}); }, pending ? 700 : 400);
+    t.viewEl.remove();
+    api("POST", "/api/close", { n }).catch(fail);
   }
   function tabMenu(t, x, y) {
     openMenu(x, y, [

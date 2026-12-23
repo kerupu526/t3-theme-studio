@@ -147,6 +147,17 @@ async fn studio_api() {
     assert_eq!(r.status, 400);
     assert!(r.body.contains("text가 없습니다"));
 
+    // A directory at the file path forces a write error even under privileged CI users.
+    std::fs::remove_file(&src).unwrap();
+    std::fs::create_dir(&src).unwrap();
+    for route in ["text", "text", "undo"] {
+        let t = tok.clone();
+        let r = blocking(move || request(port, "POST", &format!("/d/1/api/{route}"), &[("X-Token", &t)], Some(&json!({"text":"unsaved"})))).await;
+        assert!(r.status >= 400, "{route}: {}", r.body);
+    }
+    std::fs::remove_dir(&src).unwrap();
+    std::fs::write(&src, &edited).unwrap();
+
     // undo / redo
     let t = tok.clone();
     let r = blocking(move || request(port, "POST", "/d/1/api/live", &[("X-Token", &t)], Some(&json!({"live":false})))).await;

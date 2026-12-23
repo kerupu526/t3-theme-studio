@@ -181,6 +181,8 @@ impl Studio {
             self.republish(st);
             return Ok(());
         }
+        // Commit the in-memory state only after the file accepts the edit.
+        std::fs::write(&self.file, next.as_bytes()).map_err(|e| e.to_string())?;
         if history {
             let prev = st.text.clone();
             st.undo.push(prev);
@@ -191,7 +193,6 @@ impl Studio {
         }
         st.text = next.clone();
         st.self_write = Some(next);
-        std::fs::write(&self.file, st.text.as_bytes()).map_err(|e| e.to_string())?;
         self.republish(st);
         self.broadcast(&json!({
             "type": "text", "text": st.text, "from": from,
@@ -385,18 +386,20 @@ impl Studio {
             }
             "POST /api/undo" => {
                 let mut st = s.state.lock().unwrap();
-                let Some(prev) = st.undo.pop() else { return Ok(json!({ "type": "toast", "text": "더 되돌릴 작업이 없습니다" })) };
+                let Some(prev) = st.undo.last().cloned() else { return Ok(json!({ "type": "toast", "text": "더 되돌릴 작업이 없습니다" })) };
                 let cur = st.text.clone();
-                st.redo.push(cur);
                 s.set_text(&mut st, prev, false, b.get("client").unwrap_or(&Value::Null))?;
+                st.undo.pop();
+                st.redo.push(cur);
                 Ok(s.state_msg(&st, "model"))
             }
             "POST /api/redo" => {
                 let mut st = s.state.lock().unwrap();
-                let Some(next) = st.redo.pop() else { return Ok(json!({ "type": "toast", "text": "다시 실행할 작업이 없습니다" })) };
+                let Some(next) = st.redo.last().cloned() else { return Ok(json!({ "type": "toast", "text": "다시 실행할 작업이 없습니다" })) };
                 let cur = st.text.clone();
-                st.undo.push(cur);
                 s.set_text(&mut st, next, false, b.get("client").unwrap_or(&Value::Null))?;
+                st.redo.pop();
+                st.undo.push(cur);
                 Ok(s.state_msg(&st, "model"))
             }
             _ => Err("\u{0}".into()),

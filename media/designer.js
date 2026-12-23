@@ -38,7 +38,7 @@
     const HD = { "Content-Type": "application/json", "X-Token": CFG.token };
     const call = async (method, url, body) => {
       const r = await fetch(url, { method, headers: HD, body: body ? JSON.stringify(body) : undefined });
-      const j = await r.json().catch(() => ({}));
+      const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.statusText);
       return j;
     };
@@ -60,12 +60,43 @@
       undo: () => call("POST", "api/undo", { client: CLIENT }),
       redo: () => call("POST", "api/redo", { client: CLIENT }),
     };
+    let tail = null, failed = null, revision = 0;
+    function send(m) {
+      const f = routes[m.type];
+      if (!f) return;
+      const edit = m.type === "update" || m.type === "text";
+      const ordered = edit || m.type === "undo" || m.type === "redo" || m.type === "apply";
+      const version = edit ? ++revision : revision;
+      if (m.type === "update") m = { ...m, model: structuredClone(m.model) };
+      const run = async () => {
+        try {
+          if (!edit && ordered && failed) throw new Error("먼저 변경 사항을 저장해 주세요.");
+          const res = await f(m);
+          // Resolve Monaco's request without replacing a newer local edit with this response.
+          if (edit && version !== revision) {
+            if (m.reqId) emit({ type: "superseded", reqId: m.reqId });
+            return;
+          }
+          if (edit) failed = null;
+          if (res && res.type) emit({ ...res, reqId: m.reqId });
+        } catch (e) {
+          if (edit && version === revision) failed = m;
+          emit({ type: "toast", kind: "err", text: e.message, reqId: m.reqId });
+        }
+      };
+      if (!ordered) return run();
+      const task = tail ? tail.then(run) : run();
+      tail = task;
+      const clear = () => { if (tail === task) tail = null; };
+      task.then(clear, clear);
+      return task;
+    }
     return {
-      send: (m) => {
-        const f = routes[m.type];
-        if (!f) return;
-        f(m).then((res) => { if (res && res.type) emit({ ...res, reqId: m.reqId }); })
-          .catch((e) => emit({ type: "toast", kind: "err", text: e.message, reqId: m.reqId }));
+      send,
+      async drain() {
+        if (!tail && failed) send({ ...failed, reqId: undefined });
+        while (tail) await tail;
+        if (failed) throw new Error("변경 사항을 저장하지 못했습니다.");
       },
       fonts: () => call("GET", "api/fonts"),
       getState: () => { try { return JSON.parse(localStorage.getItem(STATE_KEY) || localStorage.getItem("t3ts") || "{}"); } catch { return {}; } },
@@ -397,7 +428,18 @@
     lastNote = key;
     try { window.parent.postMessage(note, location.origin); } catch {}
   }
-  if (EMBED) window.__t3studio = { flush: () => { const was = dirty; flush(); if (codeEd) codeEd.flush(); return was; } };
+  async function saveLocal() {
+    do {
+      flush();
+      if (codeEd) codeEd.flush();
+      await bridge.drain();
+    } while (dirty || codeEd?.hasPending());
+  }
+  if (EMBED) window.__t3studio = { flush: async () => {
+    await saveLocal();
+    await savePanels();
+    await saveLocal();
+  } };
   function applyBuilt(b) {
     if (!b) return;
     const wasPaused = S.built?.live === false;
@@ -2754,6 +2796,25 @@
     return { post: (m) => { try { if (bc) bc.postMessage(m); } catch {} }, on: (f) => subs.push(f) };
   })();
   const seen = {}, closedAt = {};
+  const panelSaves = new Map();
+  function savePanels() {
+    const waiting = new Set(DOCK_TABS.map(([t]) => t).filter(t => S.place[t] === "window"));
+    if (!waiting.size) return;
+    const id = CLIENT + "-" + (++reqSeq);
+    return new Promise((resolve, reject) => {
+      const finish = error => {
+        clearTimeout(timer);
+        panelSaves.delete(id);
+        if (error) reject(new Error(error)); else resolve();
+      };
+      const timer = setTimeout(() => finish("분리 창의 저장을 확인하지 못했습니다."), 8000);
+      panelSaves.set(id, m => {
+        if (!waiting.delete(m.tab)) return;
+        if (m.error || !waiting.size) finish(m.error);
+      });
+      chan.post({ type: "save", id });
+    });
+  }
   const matchOf = (sel, idx) => {
     if (!fdoc || !sel || sel.startsWith("::") || !(idx >= 0)) return null;
     try { return fdoc.querySelectorAll(sel)[idx] || null; } catch { return null; }
@@ -2763,7 +2824,8 @@
     const back = (t) => { if (S.place[t] !== "window") return; S.place[t] = S.home[t] || HOME[t]; S.dockTab[S.place[t]] = t; persist(); renderDocks(); renderTop(); };
     chan.on((m) => {
       if (!S.model) return;
-      if (m.type === "hb" && TAB_NAME[m.tab]) {
+      if (m.type === "saved") panelSaves.get(m.id)?.(m);
+      else if (m.type === "hb" && TAB_NAME[m.tab]) {
         seen[m.tab] = Date.now();
         if (S.place[m.tab] !== "window" && Date.now() - (closedAt[m.tab] || 0) > 3000) { S.home[m.tab] = S.place[m.tab]; S.place[m.tab] = "window"; persist(); renderDocks(); renderTop(); }
       } else if (m.type === "gone" && TAB_NAME[m.tab]) back(m.tab);
@@ -2801,7 +2863,11 @@
         if (m.sel !== S.sel || (m.mode || "all") !== S.selMode) { S.sel = m.sel; S.selMode = m.mode || "all"; selPicked = matchOf(m.sel, m.idx); redraw = true; }
         if (redraw && S.model) { closePop(); renderLeftBody(); renderRight(); }
       }
-      else if (m.type === "close" && m.tab === PANEL) closeSelf();
+      else if (m.type === "save") {
+        const reply = error => chan.post({ type: "saved", id: m.id, tab: PANEL, error });
+        saveLocal().then(() => reply(), e => reply(e.message));
+      }
+      else if (m.type === "close" && m.tab === PANEL) window.__t3panelClose();
       else if (m.type === "focus" && m.tab === PANEL) window.focus();
       else if (m.type === "reveal" && hostsCode()) openCode(m.offset);
       else if (m.type === "role" && hostsTab("roles") && S.model) focusRole(m.role);
@@ -2812,7 +2878,10 @@
     hb(); setInterval(hb, 1000);
     window.addEventListener("pagehide", () => { if (codeEd) codeEd.flush(); flush(); chan.post({ type: "gone", tab: PANEL }); });
     // the desktop app asks first when its close button is pressed (src-tauri/src/app.rs)
-    window.__t3panelClose = () => { if (codeEd) codeEd.flush(); flush(); chan.post({ type: "gone", tab: PANEL }); setTimeout(closeSelf, 30); };
+    window.__t3panelClose = async () => {
+      try { await saveLocal(); } catch (e) { toast(e.message, "err"); return; }
+      chan.post({ type: "gone", tab: PANEL }); closeSelf();
+    };
   }
 
   // ---------------------------------------------------------------- tab drag (HTML drag and drop, so it also works across windows)

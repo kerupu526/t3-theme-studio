@@ -20,7 +20,7 @@
     "app": "cargo run --manifest-path src-tauri/Cargo.toml --",
     "build:data": "node tools/build-data.js",
     "build:icons": "npx -y electron@45 tools/build-icons.js && node -e \"for (const f of ['icon.ico', 'icon.png']) require('fs').copyFileSync('media/' + f, 'src-tauri/icons/' + f)\"",
-    "test": "node test/model.js && node tools/build-data.js --check && node tools/check-version.js && cargo test --manifest-path src-tauri/Cargo.toml --no-default-features",
+    "test": "node test/model.js && node test/save.js && node tools/build-data.js --check && node tools/check-version.js && cargo test --manifest-path src-tauri/Cargo.toml --no-default-features",
     "dist": "tauri build && node tools/collect-dist.js",
     "dist:dir": "tauri build --no-bundle && node tools/collect-dist.js",
     "release": "node tools/release.js"
