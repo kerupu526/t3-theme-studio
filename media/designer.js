@@ -683,6 +683,7 @@
     fdoc.addEventListener("dblclick", (e) => { e.preventDefault(); if (S.tool !== "move") return; const up = ancestry(S.sel)[0]; if (up) select(up.sel, up.el); });
     fdoc.addEventListener("submit", (e) => e.preventDefault(), true);
     fdoc.addEventListener("scroll", () => drawOverlays(), true);
+    fdoc.addEventListener("pointerdown", () => closeMenu(false), true);
     fdoc.addEventListener("keydown", onKey);
     fdoc.addEventListener("keyup", onKeyUp);
     fdoc.addEventListener("dragover", (e) => { e.preventDefault(); const t = findTarget(e.target); if (t.el !== dropEl) { dropEl = t.el; hoverSel = t.sel; drawOverlays(); } });
@@ -921,6 +922,7 @@
       iconBtn("focus-2", "이동 및 선택", () => setTool("move"), { kbd: "V", pressed: S.tool === "move", fk: "tool-move" }),
       iconBtn("hand-stop", "손 도구", () => setTool("hand"), { kbd: "H", pressed: S.tool === "hand", fk: "tool-hand" }),
       h("span", { class: "sep" }),
+      h("span", { class: "preview-source", "data-tip": S.realPreview ? "설치된 T3 Code의 스타일과 예제 데이터를 사용해요" : "T3 Code 스타일을 찾지 못해 기본 예제를 표시해요" }, S.realPreview ? "T3 스타일" : "모의 화면"),
       radios("미리보기 모드", [["dark", "다크", "moon"], ["light", "라이트", "sun"]], mode(), setPreview, { iconOnly: true }),
       h("span", { class: "sep" }),
       iconBtn("minus", "축소", () => zoomCenter(zk() / 1.25), { kbd: "-" }),
@@ -943,7 +945,7 @@
     document.body.append(menuEl);
     const r = anchor.getBoundingClientRect();
     menuEl.style.left = clamp(r.left + r.width / 2 - menuEl.offsetWidth / 2, 8, innerWidth - menuEl.offsetWidth - 8) + "px";
-    menuEl.style.top = r.top - menuEl.offsetHeight - 8 + "px";
+    menuEl.style.top = Math.max(8, r.top - menuEl.offsetHeight - 8) + "px";
     anchor.setAttribute("aria-expanded", "true");
     roving(menuEl, "[role=menuitem]", { vertical: true });
     menuEl.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); closeMenu(true); } });
@@ -1017,7 +1019,8 @@
     menu._anchor = anchor;
     document.body.append(menu);
     const rect = anchor.getBoundingClientRect();
-    menu.style.left = rect.left + "px";
+    menu.style.maxHeight = Math.max(0, innerHeight - rect.bottom - 12) + "px";
+    menu.style.left = Math.max(8, Math.min(rect.left, innerWidth - menu.offsetWidth - 8)) + "px";
     menu.style.top = rect.bottom + 4 + "px";
     anchor.setAttribute("aria-expanded", "true");
     roving(menu, "[role=menuitem]", { vertical: true });
@@ -1293,7 +1296,7 @@
   }
   function renderAssets(p) {
     const drop = h("button", { type: "button", class: "drop", "data-fk": "asset-drop", onclick: () => pickFiles(".png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.woff2,.woff,.ttf,.otf", uploadFiles) },
-      ic("upload", 20), h("span", {}, "이미지나 폰트를 끌어다 놓거나 클릭해서 추가"), h("small", { class: "muted" }, "png jpg webp gif svg, woff2 ttf otf"));
+      ic("upload", 20), h("span", {}, "이미지나 폰트를 끌어다 놓거나 클릭해서 추가"), h("small", { class: "muted" }, "png jpg jpeg webp gif avif svg · woff2 woff ttf otf"));
     drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
     drop.addEventListener("dragleave", () => drop.classList.remove("over"));
     drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); uploadFiles([...e.dataTransfer.files]); });
@@ -1617,8 +1620,6 @@
     pick.onclick = () => {
       const original = txt.value;
       const c = parseColor(original || o.placeholder) || { hex: "#000000", a: 1 };
-      const dialog = h("dialog", { class: "color-picker floating-picker", "aria-label": name });
-      let draft = null;
       // Render on a temporary model so dragging never queues a theme write.
       function preview(v) {
         const model = S.model;
@@ -1631,35 +1632,10 @@
           S.model = model;
         }
       }
-      function finish(apply) {
-        dialog.close();
-        dialog.remove();
-        if (draft === null) return;
-        txt.value = apply ? draft : original;
-        show(txt.value);
-        if (apply) onChange(draft, true);
-        else { preview(original); renderFrameCss(); }
-      }
-      const cancel = () => finish(false);
-      colorPicker(dialog, withAlpha(c.hex, c.a), v => {
-        if (!dialog.open) return;
-        draft = txt.value = v;
-        show(v);
-        preview(v);
-      }, cancel, o.noAlpha);
-      dialog.append(pickerActions(cancel, () => finish(true)));
-      dialog.oncancel = e => { e.preventDefault(); cancel(); };
-      dialog.onkeydown = e => e.stopPropagation();
-      dialog.onpointerdown = e => {
-        const r = dialog.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) cancel();
-      };
-      document.body.append(dialog);
-      dialog.showModal();
-      const rect = (pick.closest(".pop, .dock") || pick).getBoundingClientRect();
-      const x = rect.left >= dialog.offsetWidth + 16 ? rect.left - dialog.offsetWidth - 8 : rect.right + 8;
-      dialog.style.left = clamp(x, 8, innerWidth - dialog.offsetWidth - 8) + "px";
-      dialog.style.top = clamp(pick.getBoundingClientRect().top - 48, 8, innerHeight - dialog.offsetHeight - 8) + "px";
+      const paint = v => { txt.value = v; show(v); preview(v); };
+      openColorPicker(pick, name, withAlpha(c.hex, c.a), paint,
+        v => { txt.value = v; show(v); onChange(v, true); },
+        () => { paint(original); renderFrameCss(); }, o.noAlpha);
     };
     txt.addEventListener("input", () => { show(txt.value); onChange(txt.value, false); });
     txt.addEventListener("change", () => onChange(txt.value, true));
@@ -1673,9 +1649,26 @@
     }
     return wrap;
   }
+  const foldedSections = new Set();
   function section(title, o = {}, ...kids) {
-    return h("section", { class: "sec" + (o.empty ? " is-empty" : ""), "aria-label": title },
-      h("div", { class: "sec-h" }, h("h3", {}, title), o.acts ? h("div", { class: "acts" }, o.acts) : null), ...kids);
+    const foldable = !o.empty && typeof title === "string" && kids.some(Boolean);
+    const heading = h("h3", {}, title);
+    const sec = h("section", { class: "sec" + (o.empty ? " is-empty" : ""), "aria-label": title },
+      h("div", { class: "sec-h" }, heading, o.acts ? h("div", { class: "acts" }, o.acts) : null), ...kids);
+    if (foldable) {
+      const button = h("button", { class: "fold", type: "button" }, ic("chevron-down", 12), title);
+      function show() {
+        sec.classList.toggle("folded", foldedSections.has(title));
+        button.setAttribute("aria-expanded", String(!foldedSections.has(title)));
+      }
+      button.onclick = () => {
+        if (foldedSections.has(title)) foldedSections.delete(title); else foldedSections.add(title);
+        show();
+      };
+      heading.replaceChildren(button);
+      show();
+    }
+    return sec;
   }
 
   // ================================================================ fill: values, popover, gradient editor
@@ -2157,7 +2150,7 @@
         h("div", { class: "grid2" },
           numField("W", num(read("border-width")), (v, c) => write("border-width", px(v), c), { tip: "외곽선 두께", min: 0, unit: "px", placeholder: "기본" }),
           selectField("외곽선 모양", read("border-style"), [["", "기본"], ["solid", "실선"], ["dashed", "점선"], ["none", "없음"]], v => write("border-style", v, true))),
-        h("p", { class: "hint" }, "입력창 위에 그려지는 선이에요. 둥글기는 아래 레이어에서 바꿔요.")));
+        h("p", { class: "hint" }, "실제로 보이는 입력창 선이에요. 모서리는 레이어에서 바꿔요.")));
     }
 
 
@@ -2273,7 +2266,7 @@
     // stroke
     const bd = getProp("border");
     const bm = bd.match(/^([\d.]+)px\s+(solid|dashed|dotted|double)\s+(.+)$/);
-    const stroke = section("테두리", { empty: !bd, acts: bd ? null : iconBtn("plus", "테두리 추가", () => { setProp("border", "1px solid #ffffff26", true); renderRight(); }) });
+    const stroke = section(s === COMPOSER ? "추가 테두리" : "테두리", { empty: !bd, acts: bd ? null : iconBtn("plus", "테두리 추가", () => { setProp("border", "1px solid #ffffff26", true); renderRight(); }) });
     if (bd && bm) {
       let [, bw, bs, bc] = bm;
       const put = (c) => setProp("border", `${bw || 0}px ${bs} ${bc || "currentColor"}`, c);
@@ -2283,7 +2276,7 @@
           selectField("선 모양", bs, [["solid", "실선"], ["dashed", "파선"], ["dotted", "점선"], ["double", "이중선"]], (v) => { bs = v; put(true); }),
           iconBtn("minus", "테두리 지우기", () => { setProp("border", "", true); renderRight(); })));
     } else if (bd) stroke.append(h("div", { class: "row" }, textField("", bd, (v, c) => setProp("border", v, c), { code: true, aria: "border 값" }), iconBtn("minus", "테두리 지우기", () => { setProp("border", "", true); renderRight(); })));
-    b.append(stroke);
+    if (s !== COMPOSER || bd) b.append(stroke);
     {
       const priorityButton = (label, priority) =>
         h("button", { class: "btn", onclick: () => {
@@ -2929,10 +2922,89 @@ public:
     drawSyntaxCode(code, m, styles);
   }
 
-  function pickerActions(cancel, apply) {
-    return h("div", { class: "row" }, h("span", { class: "spacer" }),
-      h("button", { class: "btn ghost", onclick: cancel }, "취소"),
-      h("button", { class: "btn primary", onclick: apply }, "적용"));
+  let activePicker = null;
+  function openColorPicker(anchor, name, initial, preview, commit, revert, noAlpha = false) {
+    if (activePicker?.anchor === anchor) return activePicker.finish(true, true);
+    activePicker?.finish(true);
+    const panel = h("div", { class: "color-picker floating-picker", role: "dialog", "aria-label": name });
+    const events = new AbortController();
+    const capture = { capture: true, signal: events.signal };
+    let draft, drag, position;
+    function finish(apply, focus = false) {
+      if (activePicker?.panel !== panel) return;
+      activePicker = null;
+      events.abort();
+      observer.disconnect();
+      size.disconnect();
+      panel.remove();
+      anchor.setAttribute("aria-expanded", "false");
+      if (draft != null && anchor.isConnected) {
+        if (apply) commit(draft);
+        else revert();
+      } else if (draft != null && S.model) renderFrameCss();
+      if (focus && anchor.isConnected) anchor.focus({ preventScroll: true });
+    }
+    function place() {
+      const r = (anchor.closest(".pop, .dock") || anchor).getBoundingClientRect();
+      const left = r.left - panel.offsetWidth - 8;
+      const x = position?.x ?? (left >= 8 ? left : r.right + 8);
+      const y = position?.y ?? (anchor.getBoundingClientRect().top - 48);
+      panel.style.left = Math.max(8, Math.min(x, innerWidth - panel.offsetWidth - 8)) + "px";
+      panel.style.top = Math.max(8, Math.min(y, innerHeight - panel.offsetHeight - 8)) + "px";
+    }
+    const observer = new MutationObserver(() => { if (!anchor.isConnected) finish(false); });
+    const size = new ResizeObserver(place);
+    activePicker = { panel, anchor, finish };
+    colorPicker(panel, initial, hex => {
+      if (!panel.isConnected) return;
+      draft = hex;
+      preview(hex);
+    }, () => finish(false, true), noAlpha);
+    const head = panel.firstChild;
+    head.classList.add("picker-head");
+    head.querySelector("strong").textContent = name;
+    head.querySelector("button").setAttribute("data-tip", "변경 취소");
+    head.onpointerdown = e => {
+      if (e.button || e.target.closest("button")) return;
+      head.setPointerCapture(e.pointerId);
+      drag = [e.clientX - panel.offsetLeft, e.clientY - panel.offsetTop];
+    };
+    head.onpointermove = e => {
+      if (!drag) return;
+      position = { x: e.clientX - drag[0], y: e.clientY - drag[1] };
+      place();
+    };
+    head.onlostpointercapture = () => { drag = null; };
+    panel.append(h("div", { class: "hint" }, "바깥 클릭 또는 Enter로 적용 · Esc로 취소"));
+    document.body.append(panel);
+    anchor.setAttribute("aria-expanded", "true");
+    observer.observe(document.body, { childList: true, subtree: true });
+    size.observe(panel);
+    place();
+    window.addEventListener("resize", place, capture);
+    const outside = e => {
+      if (panel.contains(e.target) || anchor.contains(e.target)) return;
+      if (panel.contains(document.activeElement)) document.activeElement.blur();
+      finish(true);
+    };
+    window.addEventListener("pointerdown", outside, capture);
+    if (fdoc) fdoc.addEventListener("pointerdown", () => finish(true), capture);
+    window.addEventListener("keydown", e => {
+      if (e.isComposing) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z"
+          && panel.contains(e.target) && !e.target.closest("input:not([type=range]),textarea,select")) {
+        e.preventDefault();
+        e.stopPropagation();
+        finish(false, true);
+        return;
+      }
+      if (e.key !== "Escape" && e.key !== "Enter") return;
+      if (e.key === "Enter" && e.target.closest("button,select")) return;
+      e.stopPropagation(); e.preventDefault();
+      if (e.key === "Enter") document.activeElement.blur();
+      finish(e.key === "Enter", true);
+    }, capture);
+    panel.querySelector(".sv-plane").focus({ preventScroll: true });
   }
   function colorPicker(panel, initial, onPreview, cancel, noAlpha = false) {
     let hue = 0, sat = 0, brightness = 1, alpha = 255, hex = initial;
@@ -3027,9 +3099,16 @@ public:
     const storeKey = "t3ts:savedColors";
     let saved = [];
     try { saved = JSON.parse(localStorage.getItem(storeKey) || "[]").filter(x => /^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(x)).slice(0, 24); } catch {}
+    let removing = false;
+    const manage = h("button", { class: "btn ghost small", onclick: () => {
+      removing = !removing; manage.textContent = removing ? "완료" : "삭제"; swatches();
+    } }, "삭제");
     function swatches() {
+      if (!saved.length) { removing = false; manage.textContent = "삭제"; }
+      manage.hidden = !saved.length;
+      palette.classList.toggle("removing", removing);
       palette.replaceChildren(...saved.map(x => h("button", { title: x + " · Shift+클릭으로 삭제", "aria-label": x,
-        style: { backgroundColor: x }, onclick: e => e.shiftKey ? save(saved.filter(c => c !== x)) : set(x) })));
+        style: { backgroundColor: x }, onclick: e => removing || e.shiftKey ? save(saved.filter(c => c !== x)) : set(x) })));
     }
     function save(next) {
       saved = next;
@@ -3039,7 +3118,7 @@ public:
     panel.append(h("div", { class: "row" }, h("strong", {}, "단색"), h("span", { class: "spacer" }), iconBtn("x", "닫기", cancel)),
       plane, h("div", { class: "picker-bars" }, eye, hueBar, h("div", { class: "alpha-track" }, opacity)),
       h("div", { class: "picker-model" }, model, fields, percent, "%"),
-      h("div", { class: "row" }, "저장한 색", h("span", { class: "spacer" }), iconBtn("plus", "현재 색 저장", () => save([hex, ...saved.filter(c => c !== hex)].slice(0, 24)))), palette);
+      h("div", { class: "row" }, "저장한 색", h("span", { class: "spacer" }), manage, iconBtn("plus", "현재 색 저장", () => save([hex, ...saved.filter(c => c !== hex)].slice(0, 24)))), palette);
     if (noAlpha) {
       opacity.parentElement.remove();
       percent.nextSibling.remove();
@@ -3101,7 +3180,7 @@ public:
       tokens["variable.parameter"] = "매개변수 · 괄호";
     }
     const styles = S.model.syntax?.[m] || {};
-    function update(key, patch) {
+    function update(key, patch, refresh = true) {
       if (m === "light" && key === "variable.parameter" && styles.punctuation) {
         styles[key] ||= styles.punctuation;
         delete styles.punctuation;
@@ -3112,7 +3191,7 @@ public:
       const syntax = S.model.syntax ||= {};
       if (Object.keys(styles).length) syntax[m] = styles; else delete syntax[m];
       if (!Object.keys(syntax).length) delete S.model.syntax;
-      changed(true); renderRight();
+      changed(true); if (refresh) renderRight();
     }
     const sample = h("pre", { class: "syntax-example", style: { backgroundColor: pal.codeBackground || pal.canvas, color: pal.text } });
     drawSyntaxCode(sample, m, styles);
@@ -3147,16 +3226,14 @@ public:
       h("p", {}, "클래스·구조체·열거형·인터페이스·제네릭은 자료형으로, 배열 기호는 괄호로 표시해요."));
     {
       const v = styles[key] || (m === "light" && key === "variable.parameter" && styles.punctuation) || {};
-      const base = CFG.syntaxColors[m][key], initial = v.color || base;
+      const base = CFG.syntaxColors[m][key];
+      let initial = v.color || base;
       const color = h("input", { class: "code", value: initial, spellcheck: "false", "aria-label": tokens[key] + " 색상" });
-      const picker = h("div", { class: "color-picker", hidden: true });
       const chip = h("button", { type: "button", class: "syntax-chip", "aria-label": tokens[key] + " 색 선택",
-        "aria-expanded": "false", onclick: () => {
-          picker.hidden = !picker.hidden;
-          chip.setAttribute("aria-expanded", String(!picker.hidden));
-          if (picker.hidden) preview(initial);
-        } });
-      const preview = colorPicker(picker, initial, hex => {
+        "aria-expanded": "false", "aria-haspopup": "dialog", style: { backgroundColor: initial },
+        onclick: () => openColorPicker(chip, tokens[key], color.value, preview,
+          hex => { initial = hex; update(key, { color: hex }, false); }, () => preview(initial)) });
+      function preview(hex) {
         chip.style.backgroundColor = hex;
         color.value = hex;
         for (const el of sample.querySelectorAll(".selected")) el.style.color = hex;
@@ -3165,7 +3242,7 @@ public:
           block._syntaxStamp = null;
           for (const el of block.querySelectorAll('[data-token="' + key + '"]')) el.style.color = hex;
         }
-      }, () => chip.click());
+      }
       const valid = x => /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(x);
       color.oninput = () => { if (valid(color.value)) { const typed = color.value; preview(typed); color.value = typed; } };
       color.onchange = () => {
@@ -3173,14 +3250,12 @@ public:
         if (value && !valid(value)) {
           toast("색상은 # 뒤에 6자리 또는 8자리로 입력해 주세요.", "err"); preview(initial); return;
         }
-        if (picker.hidden) update(key, { color: value });
-        else preview(value || base);
+        update(key, { color: value });
       };
-      picker.append(pickerActions(() => chip.click(), () => update(key, { color: color.value })));
       sec.append(h("div", { class: "syntax-token" },
         h("div", { class: "row" }, selectField("구문 요소", key, Object.entries(tokens), choose),
           h("button", { type: "button", class: "btn ghost", onclick: () => update(key, null) }, "초기화")),
-        h("div", { class: "fld" }, chip, color), picker,
+        h("div", { class: "fld" }, chip, color),
         h("div", { class: "grid2" },
           selectField("기울기", v.font_style || "", [["", "기본 기울기"], ["normal", "보통"], ["italic", "기울임"]], x => update(key, { font_style: x })),
           selectField("굵기", String(v.font_weight || ""), [["", "기본 굵기"], ["400", "보통"], ["700", "굵게"]], x => update(key, { font_weight: Number(x) })))));
