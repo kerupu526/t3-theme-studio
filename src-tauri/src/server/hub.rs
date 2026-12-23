@@ -331,7 +331,8 @@ impl Hub {
         inner.seq += 1;
         let n = inner.seq;
         let key = hex::encode(Sha1::digest(path_key(&file).as_bytes()))[..12].to_string();
-        let studio = Studio::create(file.clone(), self.themes_dir.clone(), self.cli.clone(), format!("{}/d/{}", self.origin(), n), self.log.clone())?;
+        let pause_file = self.state_file.with_extension(format!("{key}.paused"));
+        let studio = Studio::create(file.clone(), pause_file, self.themes_dir.clone(), self.cli.clone(), format!("{}/d/{}", self.origin(), n), self.log.clone())?;
         inner.docs.insert(n, Doc { n, file: file.clone(), key, studio: studio.clone() });
         self.touch_recent(&mut inner, &file);
         (self.log)(&format!("열림: {}", file.display()));

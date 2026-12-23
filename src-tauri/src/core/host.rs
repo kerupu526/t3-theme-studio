@@ -109,6 +109,10 @@ impl Publisher {
     }
 
     pub fn publish(&mut self, text: &str, base_dir: &Path) -> PublishResult {
+        self.publish_if(text, base_dir, true)
+    }
+
+    pub fn publish_if(&mut self, text: &str, base_dir: &Path, live: bool) -> PublishResult {
         let a = analyze(text, base_dir);
         let id = a.parsed.meta.id.clone();
         let mut res = PublishResult { ok: a.ok, analysis: a, published: false, id, file: None, message: String::new(), count: None };
@@ -120,6 +124,10 @@ impl Publisher {
         if json.len() > data().limits.file_bytes {
             res.ok = false;
             res.message = "테마 파일이 너무 큽니다".into();
+            return res;
+        }
+        if !live {
+            res.message = "작업 파일만 저장했습니다".into();
             return res;
         }
         let file = self.themes_dir.join(format!("{}.json", res.id));

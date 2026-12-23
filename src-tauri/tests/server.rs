@@ -149,9 +149,21 @@ async fn studio_api() {
 
     // undo / redo
     let t = tok.clone();
+    let r = blocking(move || request(port, "POST", "/d/1/api/live", &[("X-Token", &t)], Some(&json!({"live":false})))).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    let target = tmp.join("themes/neon.json");
+    let before = std::fs::read(&target).unwrap();
+    let t = tok.clone();
     let r = blocking(move || request(port, "POST", "/d/1/api/undo", &[("X-Token", &t)], Some(&json!({})))).await;
     let j: Value = serde_json::from_str(&r.body).unwrap();
     assert_eq!(j["model"]["meta"]["name"], "Neon");
+    assert_eq!(j["built"]["live"], false);
+    assert_eq!(std::fs::read(&target).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(&src).unwrap(), t1);
+    let t = tok.clone();
+    let r = blocking(move || request(port, "POST", "/d/1/api/live", &[("X-Token", &t)], Some(&json!({"live":true})))).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_ne!(std::fs::read(&target).unwrap(), before);
     let t = tok.clone();
     let r = blocking(move || request(port, "POST", "/d/1/api/redo", &[("X-Token", &t)], Some(&json!({})))).await;
     let j: Value = serde_json::from_str(&r.body).unwrap();

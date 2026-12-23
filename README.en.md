@@ -94,7 +94,13 @@ The two labels in the top bar mean different things:
 - **T3 Code와 동기화됨** (Synced with T3 Code): your edits are saved to T3 Code's themes folder. If this theme is not applied, T3 Code's screen does not change.
 - **T3 Code에 실시간 반영 중** (Live in T3 Code): T3 Code is using this theme now. Every edit changes T3 Code's screen right away.
 
+Choose **파일 → 실시간 반영 끄기** to keep saving and previewing locally while T3 Code retains the last published version. The setting persists per file path. Replacing or deleting the separate theme background is disabled while paused. **실시간 반영 켜기** resumes publishing the current valid theme.
+
 ### 4. Style one element
+
+Use **위치 이동** to offset an element along X or Y without moving its neighbors. Use margins to change spacing. A parent can still clip its children. Select **입력창 카드** to edit the composer outline and corner radius.
+
+The **파일** menu can reset the selected element in the current mode, layout across both modes, or the entire designer including colors and syntax. Theme metadata, assets and handwritten CSS are kept. You can undo these resets.
 
 Click any part of the canvas you want to style, such as a user message bubble.
 
@@ -148,6 +154,10 @@ Select an element, then click `+` next to **채우기** (Fill) or click the fill
 In the **이미지** (Image) tab, pick an asset image or the theme background image, then set its size and position.
 
 ### Add images, fonts, and a theme background image
+
+Choose **이미지 최적화 후 추가** in Assets to resize a PNG, JPEG, WebP or AVIF file. Compare the original with the WebP, PNG or JPEG output and check the estimated CSS cost per use. Optimizing an existing asset creates a separate copy. Assign the copy to an element to use it.
+
+Animated files become still images. JPEG flattens transparency onto white. **최적화 후 배경으로 저장** replaces the theme background and keeps the original source file.
 
 Open the left **에셋** (Assets) tab to manage assets (image and font files added to a theme).
 

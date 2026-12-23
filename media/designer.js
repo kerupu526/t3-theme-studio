@@ -54,6 +54,7 @@
       deleteAsset: (m) => call("POST", "api/asset-delete", m),
       setBackground: (m) => call("POST", "api/bg", m),
       removeBackground: () => call("POST", "api/bg-delete", {}),
+      live: m => call("POST", "api/live", { live: m.live }),
       apply: () => call("POST", "api/apply", {}),
       active: () => call("POST", "api/active", {}),
       undo: () => call("POST", "api/undo", { client: CLIENT }),
@@ -345,10 +346,13 @@
   if (EMBED) window.__t3studio = { flush: () => { const was = dirty; flush(); if (codeEd) codeEd.flush(); return was; } };
   function applyBuilt(b) {
     if (!b) return;
+    const wasPaused = S.built?.live === false;
     S.built = b;
+    if (wasPaused !== (b.live === false)) renderTop();
     const errs = (b.diagnostics || []).filter((d) => d.severity === "error");
     if (errs.length) setStatus("err", `오류 ${errs.length}개, 반영 안 됨`);
-    else if (!dirty) setStatus("ok", /liveSync/.test(b.message || "") ? "저장하면 반영" : "T3 Code와 동기화됨");
+    else if (b.ok === false) setStatus("err", b.message);
+    else if (!dirty) setStatus("ok", b.live === false ? "작업 파일만 저장" : "T3 Code와 동기화됨");
     refreshTab("assets");
     refreshTab("problems");
     if (codeEd) codeEd.setDiagnostics(b.diagnostics);
@@ -455,7 +459,11 @@
       const boot = (s) => /^html,body,#root\{/.test(s);
       const before = (P.styles || []).filter(boot).map(styleTag).join("");
       const inline = (P.styles || []).filter((s) => !boot(s)).map(styleTag).join("");
-      return `<!doctype html><html class="dark" data-theme-id="t3-theme-studio-preview"${attrs}><head><meta charset="utf-8"><base href="${esc(S.assetBase)}">${before}${t3css}${inline}<style id="preview-fix">html,body{overflow:hidden}</style><style id="vars"></style><style id="user"></style></head><body>${P.body}</body></html>`;
+      return `<!doctype html><html class="dark" data-theme-id="t3-theme-studio-preview"${attrs}><head><meta charset="utf-8"><base href="${esc(S.assetBase)}">${before}${t3css}${inline}<style id="preview-fix">html,body{overflow:hidden}
+        .messages-timeline-scroll{mask-image:none!important;padding-top:16px}
+        .legend-list-content-container>div:has(>div>.messages-timeline-row-frame){height:auto!important}
+        .legend-list-content-container>div>div:has(>.messages-timeline-row-frame){position:relative!important;top:auto!important;contain:none!important}
+      </style><style id="vars"></style><style id="user"></style></head><body>${P.body}</body></html>`;
     }
     const [css, body] = CFG.mockHtml.split("<!--BODY-->");
     return `<!doctype html><html class="dark"><head><meta charset="utf-8"><base href="${esc(S.assetBase)}">${css}<style id="vars"></style><style id="user"></style></head><body>${body}</body></html>`;
@@ -759,7 +767,10 @@
     const extraH = cs.boxSizing === "border-box" ? 0 : n("paddingTop") + n("paddingBottom") + n("borderTopWidth") + n("borderBottomWidth");
     const sx = e.clientX, sy = e.clientY, w0 = r.width, h0 = r.height;
     const doW = /[lr]/.test(dir), doH = /[tb]/.test(dir);
-    const before = { width: getProp("width"), height: getProp("height") };
+    const before = { width: getProp("width"), height: getProp("height"), translate: getProp("translate") };
+    const movable = (!before.translate || /^-?[\d.]+px(?:\s+-?[\d.]+px)?$/.test(before.translate))
+      && (before.translate || cs.translate === "none");
+    let [offsetX, offsetY = 0] = (before.translate || "0").split(/\s+/).map(parseFloat);
     const cursor = getComputedStyle(e.currentTarget).cursor;
     const shield = h("div", { style: { position: "fixed", inset: "0", zIndex: "9999", cursor } });
     document.body.append(shield);
@@ -803,6 +814,16 @@
       last = next;
       if (doW) setPropOn(S.sel, S.selMode, "width", Math.max(0, w - extraW) + "px", false);
       if (doH) setPropOn(S.sel, S.selMode, "height", Math.max(0, hh - extraH) + "px", false);
+      // Flex alignment can move either edge. Keep the opposite edge under its original coordinate.
+      if (movable) {
+        const actual = el.getBoundingClientRect();
+        const x = doW ? (dir.includes("l") ? r.right - actual.right : r.left - actual.left) : 0;
+        const y = doH ? (dir.includes("t") ? r.bottom - actual.bottom : r.top - actual.top) : 0;
+        if (Math.abs(x) >= .5 || Math.abs(y) >= .5) {
+          offsetX += Math.round(x); offsetY += Math.round(y);
+          setProp("translate", offsetX || offsetY ? offsetX + "px " + offsetY + "px" : "", false);
+        }
+      }
     };
     const end = (ev, cancel) => {
       shield.remove();
@@ -811,6 +832,7 @@
       window.removeEventListener("keyup", onCtrl, true);
       if (fdoc) { fdoc.removeEventListener("keydown", onEsc, true); fdoc.removeEventListener("keyup", onCtrl, true); }
       if (cancel) {
+        if (movable) setProp("translate", before.translate, false);
         setPropOn(S.sel, S.selMode, "width", before.width, false);
         setPropOn(S.sel, S.selMode, "height", before.height, true);
       } else if (last) changed(true);
@@ -939,6 +961,75 @@
   function setPreview(m) { S.preview = m; persist(); renderFrameCss(); renderToolbar(); renderRight(); drawOverlays(); }
 
   // ================================================================ top bar
+  const COMPOSER = '[data-slot="composer-host"]';
+  const COMPOSER_EDGE = ':is([data-slot="composer-host"], [data-chat-composer-main-surface])::after';
+  const COMPOSER_INNER = '[data-slot="composer-host"] :is([data-chat-composer-main-surface], [data-chat-composer-surface])';
+  const composerParts = [COMPOSER_EDGE, COMPOSER_INNER];
+  const layoutProps = /^(?:translate|transform|scale|rotate|position|top|right|bottom|left|inset(?:-.+)?|(?:min-|max-)?(?:width|height)|margin(?:-.+)?|padding(?:-.+)?|gap|row-gap|column-gap|flex(?:-.+)?|align-self|justify-self|order|z-index|box-sizing|overflow(?:-.+)?)$/;
+  function resetDesign(scope) {
+    const messages = {
+      element: "선택한 요소의 현재 모드 스타일을 초기화하시겠습니까?",
+      layout: "모든 모드의 디자이너 위치·크기·여백과 배치 속성을 초기화하시겠습니까? 색상과 테두리는 유지됩니다.",
+      all: "디자이너 스타일, 색 역할, 구문 강조를 기본값으로 초기화하시겠습니까? 테마 정보, 직접 작성한 CSS와 이미지 파일은 유지됩니다."
+    };
+    if (!confirm(messages[scope] + "\n실행 취소로 되돌릴 수 있습니다.")) return;
+    if (scope === "all") {
+      S.model.rules = [];
+      for (const m of ["dark", "light"]) {
+        if (m === S.model.meta.appearance || Object.keys(S.model.colors[m] || {}).length) S.model.colors[m] = { ...DATA.STOCK[m] };
+      }
+      delete S.model.syntax;
+      S.model.important = false;
+    } else if (scope === "element") {
+      const current = rule();
+      S.model.rules = S.model.rules.filter(r => r !== current &&
+        !(S.sel === COMPOSER && composerParts.includes(r.sel) && r.mode === S.selMode));
+    } else {
+      for (const r of S.model.rules) {
+        for (let i = r.props.length - 1; i >= 0; i--) {
+          if (!layoutProps.test(r.props[i][0])) continue;
+          r.props.splice(i, 1);
+          r.priority?.splice(i, 1);
+        }
+      }
+      S.model.rules = S.model.rules.filter(r => r.props.length || r.target);
+    }
+    changed(true); renderAll();
+  }
+  async function toggleLive() {
+    const live = S.built?.live === false;
+    const result = await request({ type: "live", live });
+    if (result?.type === "built" && !result.ok && live) return toast(result.message, "err");
+    if (result?.type === "built") toast(live ? "실시간 반영을 켰습니다." : "작업 파일만 저장합니다. T3 Code에는 마지막으로 반영한 테마가 유지됩니다.");
+  }
+  function openFileMenu(anchor) {
+    if (menuEl) return closeMenu(true);
+    const item = (label, fn, disabled = false) => h("button", { type: "button", role: "menuitem", tabindex: "-1", disabled,
+      onclick: () => { closeMenu(true); fn(); } }, label);
+    const history = type => { flush(); bridge.send({ type }); };
+    const menu = menuEl = h("div", { class: "menu", role: "menu", "aria-label": "파일" },
+      item("실행 취소", () => history("undo")), item("다시 실행", () => history("redo")), h("hr"),
+      item(S.built?.live === false ? "실시간 반영 켜기" : "실시간 반영 끄기", toggleLive), h("hr"),
+      item("선택한 요소 초기화…", () => resetDesign("element"), !S.sel || (!rule() && !(S.sel === COMPOSER && composerParts.some(p => rule(p))))),
+      item("전체 배치 초기화…", () => resetDesign("layout")),
+      item("디자이너 전체 초기화…", () => resetDesign("all")),
+      item("화면에 맞추기", fit));
+    menu._anchor = anchor;
+    document.body.append(menu);
+    const rect = anchor.getBoundingClientRect();
+    menu.style.left = rect.left + "px";
+    menu.style.top = rect.bottom + 4 + "px";
+    anchor.setAttribute("aria-expanded", "true");
+    roving(menu, "[role=menuitem]", { vertical: true });
+    menu.addEventListener("keydown", e => {
+      if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+    });
+    menu.firstChild.focus();
+    document.addEventListener("pointerdown", e => {
+      if (menuEl === menu && !menu.contains(e.target) && !anchor.contains(e.target)) closeMenu(false);
+    }, { once: true, capture: true });
+  }
+
   let applyBusy = false;
   function renderTop() {
     const t = $("#top");
@@ -949,6 +1040,7 @@
       ? h("button", { type: "button", class: "btn live", id: "applyBtn", "data-tip": "T3 Code가 지금 이 테마를 쓰고 있어요. 고치는 대로 앱이 바로 바뀌어요", onclick: () => doApply(apply) }, ic("circle-check", 16), "T3 Code에 실시간 반영 중")
       : h("button", { type: "button", class: "btn primary", id: "applyBtn", "data-tip": "이 테마를 T3 Code의 현재 테마로 바꿔요. 그다음부터는 고치는 대로 바로 반영돼요", onclick: () => doApply(apply) }, ic("rocket", 16), "T3 Code에 적용");
     t.append(...[
+      h("button", { type: "button", class: "btn ghost", "aria-haspopup": "menu", "aria-expanded": "false", onclick: e => openFileMenu(e.currentTarget) }, "파일", ic("chevron-down", 12)),
       Object.assign(h("div", { class: "logo", "aria-hidden": "true" }), { innerHTML: CFG.logoSvg || "" }),
       h("div", { class: "doc" }, h("b", {}, S.model.meta.name || S.model.meta.id || "이름 없는 테마"), h("span", {}, S.model.meta.id ? `${S.model.meta.id}.json` : "id를 정해 주세요")),
       h("div", { class: "spacer" }),
@@ -957,7 +1049,7 @@
       h("button", { type: "button", id: "status", class: "status " + S.status.kind, "data-tip": "문제 목록 열기", onclick: () => showTab("problems") },
         h("i", { "aria-hidden": "true" }), h("span", {}, S.status.text)),
       h("button", { type: "button", class: "btn ghost", "data-tip": "테마 파일 전체를 코드로 보고 고쳐요", "aria-pressed": String(isShown("code") || S.place.code === "window"), onclick: () => { if (S.place.code === "bottom" && isShown("code")) { S.drawerOpen = false; persist(); renderDocks(); renderTop(); } else openCode(); } }, ic("code", 16), "코드"),
-      apply].filter(Boolean));
+      S.built?.live === false ? h("button", { class: "btn", onclick: toggleLive, "data-tip": "현재 작업을 T3 Code 테마 폴더에 반영하고 자동 갱신을 다시 시작해요" }, "실시간 반영 켜기") : apply].filter(Boolean));
     renderBanner();
     notifyShell();
   }
@@ -973,7 +1065,7 @@
       renderTop(); renderBanner();
     }
   }
-  const isLive = () => !!(S.model && S.active && S.active === S.model.meta.id);
+  const isLive = () => S.built?.live !== false && !!(S.model && S.active && S.active === S.model.meta.id);
 
   // "your edits aren't visible in T3 Code yet" — the most common confusion
   let bannerDismissed = false;
@@ -981,7 +1073,7 @@
     const host = $("#banner");
     if (!host) return;
     host.innerHTML = "";
-    if (bannerDismissed || S.active === undefined || isLive() || !S.model) return;
+    if (S.built?.live === false || bannerDismissed || S.active === undefined || isLive() || !S.model) return;
     const msg = S.active
       ? h("span", {}, "지금 T3 Code는 ", h("b", {}, S.active), " 테마를 쓰고 있어서, 여기서 고친 내용이 앱에는 보이지 않습니다.")
       : h("span", {}, "이 테마를 T3 Code에 적용하면 고치는 대로 앱에 바로 보입니다.");
@@ -1072,6 +1164,109 @@
   function readB64(file) {
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(file); });
   }
+  const rasterImage = /\.(png|jpe?g|webp|avif)$/i;
+  async function optimizeImage(file, background = false) {
+    if (!file) return;
+    if (!rasterImage.test(file.name) || file.size > 32 * 1024 * 1024) {
+      toast("32MB 이하의 PNG, JPG, WebP, AVIF 이미지를 선택해 주세요.", "err");
+      return;
+    }
+    const source = new Image();
+    source.src = URL.createObjectURL(file);
+    try { await source.decode(); }
+    catch { toast("이미지를 읽지 못했습니다.", "err"); return; }
+    finally { URL.revokeObjectURL(source.src); }
+    const width = source.naturalWidth, height = source.naturalHeight;
+    const max = Math.max(width, height);
+    const limit = (background ? 16 : 8) * 1024 * 1024;
+    const result = h("img", { alt: "최적화 결과" });
+    source.alt = "원본";
+    const info = h("div", { class: "hint", role: "status" });
+    const edge = h("input", { type: "number", min: 1, max, value: Math.min(max, background ? 2560 : 1024) });
+    const quality = h("input", { type: "range", min: 1, max: 100, value: 82 });
+    const percent = h("output", {}, "82%");
+    const format = h("select", {}, ...["WebP", "PNG", "JPEG"].map(x => h("option", {}, x)));
+    const dialog = h("dialog", { class: "optimize-image", "aria-label": "이미지 최적화" });
+    let timer, revision = 0, output, url;
+    const close = () => dialog.close();
+    const save = h("button", { class: "btn primary", disabled: true, onclick: async () => {
+      if (!output) return;
+      const selected = output;
+      close();
+      if (background) await saveBackground(selected);
+      else await uploadFiles([selected]);
+    } }, background ? "배경으로 저장" : "새 에셋으로 추가");
+    const summary = h("figcaption");
+    function schedule() {
+      const id = ++revision;
+      clearTimeout(timer);
+      save.disabled = true;
+      output = null;
+      quality.disabled = format.value === "PNG";
+      percent.textContent = quality.disabled ? "무손실" : quality.value + "%";
+      if (!edge.value || !edge.validity.valid) {
+        info.textContent = "긴 변을 1~" + max + "px 사이로 입력해 주세요.";
+        return;
+      }
+      info.textContent = "이미지를 변환하고 있습니다.";
+      timer = setTimeout(async () => {
+        const ratio = Number(edge.value) / max;
+        const w = Math.max(1, Math.round(width * ratio)), hgt = Math.max(1, Math.round(height * ratio));
+        const mime = "image/" + format.value.toLowerCase();
+        try {
+          if (w * hgt > 24000000 || Math.max(w, hgt) > 16383) throw Error("해상도가 너무 큽니다. 긴 변을 줄여 주세요.");
+          const canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = hgt;
+          const ctx = canvas.getContext("2d");
+          if (mime === "image/jpeg") { ctx.fillStyle = "white"; ctx.fillRect(0, 0, w, hgt); }
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(source, 0, 0, w, hgt);
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, mime, +quality.value / 100));
+          if (id !== revision) return;
+          if (!blob || blob.type !== mime) throw Error("이 환경에서는 해당 형식으로 변환할 수 없습니다. 다른 형식을 선택해 주세요.");
+          if (url) URL.revokeObjectURL(url);
+          result.src = url = URL.createObjectURL(blob);
+          const ext = mime === "image/jpeg" ? "jpg" : mime.slice(6);
+          output = new File([blob], file.name.replace(rasterImage, "-optimized." + ext), { type: mime });
+          const change = Math.round((1 - blob.size / file.size) * 100);
+          summary.textContent = w + " × " + hgt + " · " + kb(blob.size) + " · " + Math.abs(change) + "% " + (change >= 0 ? "감소" : "증가");
+          const stats = S.built?.stats;
+          const cost = 4 * Math.ceil(blob.size / 3) + 13 + mime.length;
+          const remaining = (stats?.limit ?? 100000) - (stats?.cssChars || 0) - cost;
+          info.textContent = background ? "별도 배경 파일은 CSS 용량에 포함되지 않아요." :
+            "CSS에 한 번 넣으면 약 " + cost.toLocaleString() + "자 · " + Math.abs(remaining).toLocaleString() + (remaining < 0 ? "자 초과" : "자 남음");
+          info.style.color = (!background && remaining < 0) || blob.size > limit ? "var(--warn)" : "";
+          if (blob.size > limit) info.textContent += " 저장 한도를 초과했습니다. 크기를 줄여 주세요.";
+          save.disabled = blob.size > limit;
+        } catch (err) {
+          if (id === revision) info.textContent = err.message;
+        }
+      }, 120);
+    }
+    dialog.append(h("div", { class: "row" }, h("strong", {}, "이미지 최적화"), h("span", { class: "spacer" }), iconBtn("x", "닫기", close)),
+      h("div", { class: "grid2" },
+        h("figure", {}, source, h("figcaption", {}, "원본 " + width + " × " + height + " · " + kb(file.size))),
+        h("figure", {}, result, summary)),
+      h("div", { class: "grid2" }, h("label", {}, "형식", format), h("label", {}, "긴 변 (px)", edge)),
+      h("label", {}, "품질", quality, percent), info,
+      h("p", { class: "hint" }, "원본 파일은 유지돼요. 애니메이션은 정지 이미지로, JPEG의 투명한 부분은 흰색으로 저장돼요." +
+        (background ? " 저장하면 현재 테마 배경을 교체해요." : " 추가한 뒤 사용할 요소에 지정해 주세요.")),
+      h("div", { class: "row" }, h("span", { class: "spacer" }),
+        h("button", { class: "btn ghost", onclick: close }, "취소"), save));
+    dialog.oninput = schedule;
+    dialog.onkeydown = e => e.stopPropagation();
+    dialog.onclose = () => {
+      ++revision; clearTimeout(timer);
+      if (url) URL.revokeObjectURL(url);
+      dialog.remove();
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    schedule();
+  }
+  async function saveBackground(file) {
+    bridge.send({ type: "setBackground", name: file.name, data: await readB64(file) });
+  }
   async function uploadFiles(files) {
     const names = [];
     for (const f of files) {
@@ -1102,7 +1297,8 @@
     drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
     drop.addEventListener("dragleave", () => drop.classList.remove("over"));
     drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); uploadFiles([...e.dataTransfer.files]); });
-    p.append(drop);
+    const optimize = background => pickFiles(".jpg,.jpeg,.png,.webp,.avif", ([file]) => optimizeImage(file, background), false);
+    p.append(drop, h("button", { class: "btn optimize-add", onclick: () => optimize(false) }, "이미지 최적화 후 추가…"));
 
     // CSS budget (Tremor CategoryBar)
     const st = (S.built && S.built.stats) || { cssChars: 0, limit: 100000, assetChars: 0 };
@@ -1129,6 +1325,14 @@
       if (a.kind === "font") ensureUiFont(a);
       const fam = S.model.fonts.find((f) => f.src === a.rel);
       const acts = [];
+      if (a.kind === "image" && rasterImage.test(a.name)) acts.push(iconBtn("adjustments-horizontal", "이미지 최적화", async () => {
+        try {
+          const response = await fetch(assetUrl(a));
+          if (!response.ok) throw Error();
+          const blob = await response.blob();
+          await optimizeImage(new File([blob], a.name, { type: blob.type }));
+        } catch { toast("원본 에셋을 읽지 못했습니다.", "err"); }
+      }, { size: 14 }));
       if (a.kind === "image") acts.push(iconBtn("brush", S.sel ? "선택한 요소의 채우기로 쓰기" : "요소를 먼저 선택해 주세요", () => { setProp("background", `url("${a.rel}") center / cover no-repeat`, true); renderRight(); }, { disabled: !S.sel, size: 14 }));
       if (a.kind === "font") acts.push(fam
         ? iconBtn("letter-case", S.sel ? `${fam.family} 글꼴 적용` : "요소를 먼저 선택해 주세요", () => { setProp("font-family", `"${fam.family}", system-ui, sans-serif`, true); renderRight(); }, { disabled: !S.sel, size: 14 })
@@ -1148,15 +1352,17 @@
     p.append(bl);
 
     // theme background image: pick it, or drop an image file on the box
+    const paused = S.built?.live === false;
     const BG_EXT = /\.(jpe?g|png|webp)$/i;
     const setBg = async (f) => {
       if (!f) return;
+      if (paused) return toast("배경 이미지를 변경하려면 실시간 반영을 켜 주세요.");
       if (!BG_EXT.test(f.name)) { toast("배경 이미지는 JPG, PNG, WebP만 쓸 수 있습니다", "err"); return; }
       if (f.size > 16 * 1024 * 1024) { toast("배경 이미지는 16MB까지 쓸 수 있습니다", "err"); return; }
-      bridge.send({ type: "setBackground", name: f.name, data: await readB64(f) });
+      await saveBackground(f);
     };
     const pickBg = () => pickFiles(".jpg,.jpeg,.png,.webp", ([f]) => setBg(f), false);
-    const bgbox = h("button", { type: "button", class: "bgbox" + (S.bgUrl ? " has" : ""), title: "이미지를 끌어다 놓거나 눌러서 고르세요", style: S.bgUrl ? { backgroundImage: `url("${S.bgUrl}")`, margin: 0 } : { margin: 0 }, onclick: pickBg },
+    const bgbox = h("button", { type: "button", disabled: paused, class: "bgbox" + (S.bgUrl ? " has" : ""), title: "이미지를 끌어다 놓거나 눌러서 고르세요", style: S.bgUrl ? { backgroundImage: `url("${S.bgUrl}")`, margin: 0 } : { margin: 0 }, onclick: pickBg },
       h("span", {}, S.bgUrl ? "끌어다 놓아 바꾸기" : "이미지를 여기에 끌어다 놓기"));
     bgbox.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; bgbox.classList.add("over"); });
     bgbox.addEventListener("dragleave", () => bgbox.classList.remove("over"));
@@ -1164,11 +1370,12 @@
     p.append(h("div", { class: "sec", style: { borderTop: "1px solid var(--line)", borderBottom: "0" } },
       h("div", { class: "sec-h" }, h("h3", {}, "테마 배경 이미지"), h("span", { class: "muted" }, "16MB까지")),
       bgbox,
+      h("button", { class: "btn small", disabled: paused, onclick: () => optimize(true) }, "최적화 후 배경으로 저장…"),
       h("div", { class: "row" },
-        h("button", { type: "button", class: "btn small", onclick: pickBg }, ic("upload", 14), S.bgUrl ? "바꾸기" : "올리기"),
+        h("button", { type: "button", class: "btn small", disabled: paused, onclick: pickBg }, ic("upload", 14), S.bgUrl ? "바꾸기" : "올리기"),
         S.bgUrl ? h("button", { type: "button", class: "btn small", disabled: !S.sel, onclick: () => { setProp("background", "var(--theme-background-image) center / cover no-repeat", true); renderRight(); } }, "선택한 요소에 깔기") : null,
-        S.bgUrl ? iconBtn("trash", "배경 이미지 지우기", () => bridge.send({ type: "removeBackground" }), { size: 14 }) : null),
-      h("p", { class: "hint" }, "CSS에 넣지 않고 테마 옆에 파일로 저장돼요. 용량 한도와 상관없이 큰 사진을 쓸 수 있어요.")));
+        S.bgUrl ? iconBtn("trash", "배경 이미지 지우기", () => bridge.send({ type: "removeBackground" }), { size: 14, disabled: paused }) : null),
+      h("p", { class: "hint" }, paused ? "배경 파일은 T3 Code에 직접 저장돼요. 변경하려면 실시간 반영을 켜 주세요." : "CSS에 넣지 않고 테마 옆에 파일로 저장돼요. 용량 한도와 상관없이 큰 사진을 쓸 수 있어요.")));
   }
 
   // ================================================================ controls
@@ -1934,6 +2141,25 @@
       radios("적용할 모드", [["all", "모든 모드"], ["dark", "다크만"], ["light", "라이트만"]].map(([v, l]) => [v, l, null, count(v) ? h("span", { class: "muted" }, ` ${count(v)}`) : null]), S.selMode, (v) => { S.selMode = v; persist(); renderRight(); }, { full: true })));
 
     b.append(selectorSection(s, cur));
+    const composer = COMPOSER;
+    if (s === "[data-chat-composer-form]" || s === ".composer-tiptap") {
+      b.append(section("입력창 외곽선", {}, h("button", { class: "btn", onclick: () => select(composer, fdoc?.querySelector(composer)) }, "입력창 카드의 테두리·둥글기 편집")));
+    }
+    if (s === composer) {
+      const edge = COMPOSER_EDGE;
+      const read = p => getPropOn(edge, S.selMode, p);
+      const write = (p, value, commit) => setPropOn(edge, S.selMode, p, value, commit);
+      b.append(section("입력창 외곽선", { acts: iconBtn("refresh", "외곽선 초기화", () => {
+        for (const p of ["border-color", "border-width", "border-style"]) write(p, "", true);
+        renderRight();
+      }) },
+        colorField(read("border-color"), (v, c) => write("border-color", v, c), { label: "외곽선 색", placeholder: palette().input }),
+        h("div", { class: "grid2" },
+          numField("W", num(read("border-width")), (v, c) => write("border-width", px(v), c), { tip: "외곽선 두께", min: 0, unit: "px", placeholder: "기본" }),
+          selectField("외곽선 모양", read("border-style"), [["", "기본"], ["solid", "실선"], ["dashed", "점선"], ["none", "없음"]], v => write("border-style", v, true))),
+        h("p", { class: "hint" }, "입력창 위에 그려지는 선이에요. 둥글기는 아래 레이어에서 바꿔요.")));
+    }
+
 
     // the element's colors first: that's what people come here to change
     const rel = RELATED[s];
@@ -1953,18 +2179,33 @@
     /** Opacity next to the corner radius; the radius opens into four corners like Figma's "Independent corners". */
     function layerFields(opacity) {
       const rad = getProp("border-radius");
+      function radius(v, c) {
+        if (s === COMPOSER && !rule()?.target) setPropOn(COMPOSER_INNER, S.selMode, "border-radius", v, false);
+        setProp("border-radius", v, c);
+      }
       const g = sidesBox("radius", {
-        get: () => sides(rad), put: (s, c) => setProp("border-radius", joinSides(s), c), min: 0, placeholder: "0",
+        get: () => sides(rad), put: (s, c) => radius(joinSides(s), c), min: 0, placeholder: "0",
         toggleTip: "모서리 따로 정하기", inline: true,
         mains: [{ icon: "border-radius", tip: "모서리 둥글기", idx: [0, 1, 2, 3] }],
         // CSS order is top-left, top-right, bottom-right, bottom-left; the grid shows them where they sit
         parts: [{ icon: "radius-top-left", tip: "왼쪽 위 모서리", i: 0 }, { icon: "radius-top-right", tip: "오른쪽 위 모서리", i: 1 },
           { icon: "radius-bottom-left", tip: "왼쪽 아래 모서리", i: 3 }, { icon: "radius-bottom-right", tip: "오른쪽 아래 모서리", i: 2 }],
       });
-      if (!g) return [h("div", { class: "grid2" }, opacity, textField("", rad, (v, c) => setProp("border-radius", pxList(v), c), { icon: "border-radius", code: true, aria: "모서리 둥글기 (border-radius 값)" }))];
+      if (!g) return [h("div", { class: "grid2" }, opacity, textField("", rad, (v, c) => radius(pxList(v), c), { icon: "border-radius", code: true, aria: "모서리 둥글기 (border-radius 값)" }))];
       return [h("div", { class: "grid2" }, opacity, ...g.mains), g.parts];
     }
 
+    const move = getProp("translate").trim();
+    const coords = move ? move.split(/\s+/) : ["", ""];
+    const offsets = coords.length <= 2 && coords.every(v => !v || LENGTH.test(v))
+      ? h("div", { class: "grid2" }, ...["X", "Y"].map((axis, i) =>
+          numField(axis, num(coords[i] || ""), (v, c) => {
+            coords[i] = v.trim();
+            setProp("translate", coords.some(Boolean) ? [px(coords[0] || "0"), px(coords[1] || "0")].join(" ") : "", c);
+          }, { tip: axis + " 위치 이동", step: 1, unit: "px", placeholder: "0" })))
+      : textField("XY", move, (v, c) => setProp("translate", v, c), { aria: "위치 이동 CSS", code: true });
+    b.append(section("위치 이동", { acts: iconBtn("refresh", "위치 초기화", () => { setProp("translate", "", true); renderRight(); }) },
+      offsets, h("p", { class: "hint" }, "원래 자리를 유지한 채 이동해요. 다른 요소도 밀어내려면 바깥 여백을 조절하세요.")));
     // size & spacing
     const pad = getProp("padding");
     const SIDES = ["top", "right", "bottom", "left"];
@@ -1981,7 +2222,12 @@
       put: (s, c) => SIDES.forEach((d, i) => setProp("margin-" + d, px(s[i]), c && i === 3)), placeholder: "0",
       title: "바깥 여백", toggleTip: "바깥 여백을 변마다 따로 정하기", mains: SIDE_MAINS("바깥 여백"), parts: SIDE_PARTS("바깥 여백"),
     });
-    b.append(section("크기와 여백", {},
+    b.append(section("크기와 여백", { acts: iconBtn("refresh", "이 요소의 크기와 여백 초기화", () => {
+      for (const [p] of [...(rule()?.props || [])]) {
+        if (/^((min-|max-)?(height|width)|margin(-.+)?|padding(-.+)?)$/.test(p)) setProp(p, "", true);
+      }
+      renderRight();
+    }) },
       h("div", { class: "grid2" },
         numField("W", num(getProp("width")), (v, c) => setProp("width", px(v), c), { tip: "너비", step: 1, min: 0, placeholder: "자동" }),
         numField("H", num(getProp("height")), (v, c) => setProp("height", px(v), c), { tip: "높이", step: 1, min: 0, placeholder: "자동" })),
@@ -2017,8 +2263,8 @@
       return h("div", { class: "align-box" },
         row("가로", hz, [["start", "왼쪽", "align-el-left"], ["center", "가운데", "align-el-center"], ["end", "오른쪽", "align-el-right"]], "margin-left", "margin-right"),
         row("세로", vt, [["start", "위", "align-el-top"], ["center", "가운데", "align-el-middle"], ["end", "아래", "align-el-bottom"]], "margin-top", "margin-bottom", !flexy),
-        el && !flexy ? h("p", { class: "hint" }, "이 요소가 든 부모는 위에서부터 차례로 쌓는 배치라 세로 위치는 바꿀 수 없어요.")
-          : el && room <= 2 && !vt ? h("p", { class: "hint" }, "부모에 남는 높이가 없어서 지금은 움직이지 않아요. 부모 높이(H)를 키우면 보여요.") : null);
+        el && !flexy ? h("p", { class: "hint" }, "위에서부터 쌓이는 배치예요. 위아래로 옮기려면 위치 이동의 Y 값을 바꿔 보세요.")
+          : el && room <= 2 && !vt ? h("p", { class: "hint" }, "세로 정렬에 쓸 여유 공간이 없어요. 위치 이동의 Y 값으로 옮길 수 있어요.") : null);
     }
 
     // fill
@@ -2038,6 +2284,27 @@
           iconBtn("minus", "테두리 지우기", () => { setProp("border", "", true); renderRight(); })));
     } else if (bd) stroke.append(h("div", { class: "row" }, textField("", bd, (v, c) => setProp("border", v, c), { code: true, aria: "border 값" }), iconBtn("minus", "테두리 지우기", () => { setProp("border", "", true); renderRight(); })));
     b.append(stroke);
+    {
+      const priorityButton = (label, priority) =>
+        h("button", { class: "btn", onclick: () => {
+          let found = false;
+          for (const sel of s === COMPOSER ? [s, ...composerParts] : [s]) {
+            const r = rule(sel);
+            if (!r) continue;
+            r.props.forEach(([p], i) => {
+              if (layoutProps.test(p) || /^border/.test(p)) {
+                (r.priority ||= [])[i] = priority;
+                found = true;
+              }
+            });
+          }
+          if (!found) return toast("먼저 배치나 테두리 값을 입력해 주세요.");
+          changed(true); renderRight();
+        } }, label);
+      b.append(section("배치·테두리 우선순위", {},
+        h("div", { class: "row" }, priorityButton("!important 적용", true), priorityButton("기본값 복원", null)),
+        h("p", { class: "hint" }, "상위 요소의 잘림이나 공간 제한은 해당 상위 요소에서 조정해요. 속성별 설정에서 해제할 수 있어요.")));
+    }
 
     // text
     const fonts = [["", "기본 글꼴"], ...S.model.fonts.map((f) => [`"${f.family}", system-ui, sans-serif`, `${f.family} (에셋)`]),
@@ -2082,7 +2349,7 @@
     b.append(fx);
 
     // advanced
-    const KNOWN = new Set(["background", "border", "border-radius", "padding", "width", "height", "color", "font-family", "font-size", "font-weight", "letter-spacing", "line-height", "box-shadow", "backdrop-filter", "opacity", "display", "margin-left", "margin-right", "margin-top", "margin-bottom"]);
+    const KNOWN = new Set(["translate", "background", "border", "border-radius", "padding", "width", "height", "color", "font-family", "font-size", "font-weight", "letter-spacing", "line-height", "box-shadow", "backdrop-filter", "opacity", "display", "margin-left", "margin-right", "margin-top", "margin-bottom"]);
     // margins show here only when a value is something the 바깥 여백 fields can't show (calc(), %, var() ...)
     const other = ((cur && cur.props) || []).filter(([p]) => !KNOWN.has(p) || (/^margin-/.test(p) && !marBox));
     const adv = h("section", { class: "sec", "aria-label": "기타 CSS 속성" },

@@ -22,6 +22,7 @@ const BODY_LIMIT: usize = 24 * 1024 * 1024;
 struct State {
     text: String,
     publisher: Publisher,
+    live: bool,
     last: PublishResult,
     undo: Vec<String>,
     redo: Vec<String>,
@@ -35,6 +36,7 @@ pub struct Studio {
     pub token: String,
     base_dir: PathBuf,
     themes_dir: PathBuf,
+    pause_file: PathBuf,
     cli: Option<PathBuf>,
     origin: String,
     log: Log,
@@ -45,12 +47,13 @@ pub struct Studio {
     assets_watched: Mutex<bool>,
 }
 
-fn built_msg(r: &PublishResult) -> Value {
+fn built_msg(st: &State) -> Value {
+    let r = &st.last;
     json!({
         "type": "built",
         "diagnostics": r.analysis.diagnostics,
         "stats": r.analysis.built.stats,
-        "published": r.published,
+        "published": r.published, "live": st.live, "ok": r.ok,
         "message": r.message,
     })
 }
@@ -68,11 +71,12 @@ fn b64(v: Option<&Value>) -> Vec<u8> {
 
 impl Studio {
     /// `base` is the absolute URL of the mount point without a trailing slash (http://127.0.0.1:1234/d/3).
-    pub fn create(file: PathBuf, themes_dir: PathBuf, cli: Option<PathBuf>, base: String, log: Log) -> Result<Arc<Studio>, String> {
+    pub fn create(file: PathBuf, pause_file: PathBuf, themes_dir: PathBuf, cli: Option<PathBuf>, base: String, log: Log) -> Result<Arc<Studio>, String> {
         let base_dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
         let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {}", file.display(), e))?;
         let mut publisher = Publisher::new(themes_dir.clone());
-        let last = publisher.publish(&text, &base_dir);
+        let live = !pause_file.try_exists().map_err(|e| e.to_string())?;
+        let last = publisher.publish_if(&text, &base_dir, live);
         let t3 = t3assets::ensure_t3_css();
         if let Some(t) = &t3 {
             log(&format!("T3 Code 스타일시트: {}", t.source.display()));
@@ -82,12 +86,12 @@ impl Studio {
             file,
             token: http::random_token(),
             base_dir,
-            themes_dir,
+            themes_dir, pause_file,
             cli,
             origin: base,
             log,
             t3,
-            state: Mutex::new(State { text, publisher, last, undo: vec![], redo: vec![], self_write: None, active: None }),
+            state: Mutex::new(State { text, publisher, live, last, undo: vec![], redo: vec![], self_write: None, active: None }),
             tx: Mutex::new(Some(tx)),
             watchers: Mutex::new(vec![]),
             assets_watched: Mutex::new(false),
@@ -142,7 +146,7 @@ impl Studio {
         let mut m = serde_json::Map::new();
         m.insert("type".into(), kind.into());
         m.insert("model".into(), serde_json::to_value(&st.last.analysis.model).unwrap_or(Value::Null));
-        m.insert("built".into(), built_msg(&st.last));
+        m.insert("built".into(), built_msg(&st));
         m.insert("assets".into(), self.assets(st));
         m.insert("bgUrl".into(), self.bg_url(&st.last.id));
         m.insert("assetBase".into(), format!("{}/f/{}/", self.origin, self.token).into());
@@ -161,7 +165,7 @@ impl Studio {
     }
 
     fn republish(&self, st: &mut State) {
-        st.last = st.publisher.publish(&st.text, &self.base_dir);
+        st.last = st.publisher.publish_if(&st.text, &self.base_dir, st.live);
         if st.last.published {
             (self.log)(&format!("↻ {} {}.json 갱신", clock(), st.last.id));
         } else if !st.last.ok {
@@ -191,7 +195,7 @@ impl Studio {
         self.republish(st);
         self.broadcast(&json!({
             "type": "text", "text": st.text, "from": from,
-            "model": serde_json::to_value(&st.last.analysis.model).unwrap_or(Value::Null), "built": built_msg(&st.last),
+            "model": serde_json::to_value(&st.last.analysis.model).unwrap_or(Value::Null), "built": built_msg(&st),
         }));
         Ok(())
     }
@@ -260,7 +264,7 @@ impl Studio {
         *watched = self.debounce(&adir, 150, |s| {
             let mut st = s.state.lock().unwrap();
             s.republish(&mut st);
-            let msg = json!({ "type": "assets", "assets": s.assets(&st), "built": built_msg(&st.last) });
+            let msg = json!({ "type": "assets", "assets": s.assets(&st), "built": built_msg(&st) });
             drop(st);
             s.broadcast(&msg);
         });
@@ -304,7 +308,7 @@ impl Studio {
                 let model = host::clean_model(b.get("model").unwrap_or(&Value::Null));
                 let mut st = s.state.lock().unwrap();
                 s.set_text(&mut st, theme::serialize(&model), true, b.get("client").unwrap_or(&Value::Null))?;
-                Ok(built_msg(&st.last))
+                Ok(built_msg(&st))
             }
             // the code panel: the whole file as typed
             "POST /api/text" => {
@@ -318,16 +322,18 @@ impl Studio {
                 s.watch_assets();
                 let mut st = s.state.lock().unwrap();
                 s.republish(&mut st);
-                Ok(json!({ "type": "assets", "added": added, "assets": s.assets(&st), "built": built_msg(&st.last) }))
+                Ok(json!({ "type": "assets", "added": added, "assets": s.assets(&st), "built": built_msg(&st) }))
             }
             "POST /api/asset-delete" => {
                 host::delete_asset(&s.base_dir, &js_str(b.get("name")))?;
                 let mut st = s.state.lock().unwrap();
                 s.republish(&mut st);
-                Ok(json!({ "type": "assets", "assets": s.assets(&st), "built": built_msg(&st.last) }))
+                Ok(json!({ "type": "assets", "assets": s.assets(&st), "built": built_msg(&st) }))
             }
             "POST /api/bg" => {
-                let id = s.state.lock().unwrap().last.id.clone();
+                let st = s.state.lock().unwrap();
+                if !st.live { return Err("배경 이미지를 변경하려면 실시간 반영을 켜 주세요.".into()); }
+                let id = st.last.id.clone();
                 host::set_background(&s.themes_dir, &id, &js_str(b.get("name")), &b64(b.get("data")))?;
                 s.broadcast(&json!({ "type": "toast", "text": "테마 배경 이미지를 저장했습니다" }));
                 // the other pages of this file (a panel window set it, the designer's canvas shows it)
@@ -335,14 +341,32 @@ impl Studio {
                 Ok(json!({ "type": "bg", "bgUrl": s.bg_url(&id) }))
             }
             "POST /api/bg-delete" => {
-                let id = s.state.lock().unwrap().last.id.clone();
+                let st = s.state.lock().unwrap();
+                if !st.live { return Err("배경 이미지를 변경하려면 실시간 반영을 켜 주세요.".into()); }
+                let id = st.last.id.clone();
                 host::remove_background(&s.themes_dir, &id);
                 s.broadcast(&json!({ "type": "bg", "bgUrl": null }));
                 Ok(json!({ "type": "bg", "bgUrl": null }))
             }
+            "POST /api/live" => {
+                let live = b["live"].as_bool().ok_or("실시간 반영 설정을 확인해 주세요.")?;
+                let mut st = s.state.lock().unwrap();
+                if live != st.live {
+                    if live {
+                        std::fs::remove_file(&s.pause_file).map_err(|e| e.to_string())?;
+                    } else {
+                        host::write_atomic(&s.pause_file, b"paused").map_err(|e| e.to_string())?;
+                    }
+                    st.live = live;
+                    s.republish(&mut st);
+                    s.broadcast(&built_msg(&st));
+                }
+                Ok(built_msg(&st))
+            }
             "POST /api/apply" => {
                 let (ok, id, name) = {
                     let st = s.state.lock().unwrap();
+                    if !st.live { return Err("실시간 반영을 켠 뒤 적용해 주세요.".into()); }
                     (st.last.ok, st.last.id.clone(), st.last.analysis.model.meta.name.clone())
                 };
                 if !ok {
@@ -472,7 +496,7 @@ impl Studio {
 
 const ROUTES: &[&str] = &[
     "GET /api/fonts", "GET /api/state", "POST /api/update", "POST /api/text", "POST /api/asset", "POST /api/asset-delete", "POST /api/bg",
-    "POST /api/bg-delete", "POST /api/apply", "POST /api/active", "POST /api/undo", "POST /api/redo",
+    "POST /api/bg-delete", "POST /api/live", "POST /api/apply", "POST /api/active", "POST /api/undo", "POST /api/redo",
 ];
 
 /// toLocaleTimeString()-ish wall clock for the log

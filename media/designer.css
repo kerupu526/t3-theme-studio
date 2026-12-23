@@ -463,3 +463,13 @@ button.crumb:hover { background: var(--panel-hi); color: var(--text); }
 .color-picker.opaque .picker-bars button { grid-row: auto; }
 .floating-picker { position: fixed; inset: auto; margin: 0; width: min(264px, 100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--panel); border: 1px solid var(--line); color: var(--text); box-shadow: 0 10px 32px #0006; }
 .floating-picker::backdrop { background: transparent; }
+.optimize-add { margin: 0 12px 10px; }
+.optimize-image { width: min(560px, 94vw); max-height: 92vh; padding: 16px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 48px #0006; }
+.optimize-image[open] { display: grid; gap: 14px; }
+.optimize-image::backdrop { background: #0006; }
+.optimize-image figure { margin: 0; min-width: 0; }
+.optimize-image img { display: block; width: 100%; height: min(200px, 32vh); object-fit: contain; background: repeating-conic-gradient(#8882 0 25%, transparent 0 50%) 0 0 / 16px 16px; border-radius: 6px; }
+.optimize-image figcaption { margin-top: 6px; font-variant-numeric: tabular-nums; }
+.optimize-image label { display: flex; align-items: center; gap: 8px; }
+.optimize-image :is(input,select) { flex: 1; min-width: 0; width: 0; background: var(--field); color: inherit; padding: 6px; border-radius: 5px; border: 0; accent-color: var(--blue); }
+.optimize-image .hint { margin: 0; }
