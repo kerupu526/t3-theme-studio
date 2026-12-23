@@ -77,6 +77,7 @@ pub fn designer_html(token: &str) -> String {
     cfg.insert("data".into(), ui_data());
     cfg.insert("mockHtml".into(), media("mock.html").into());
     cfg.insert("t3Preview".into(), t3_preview);
+    cfg.insert("syntaxColors".into(), serde_json::from_str(include_str!("../../../media/syntax-colors.json")).unwrap());
     cfg.insert("logoSvg".into(), logo.clone().into());
     format!(
         "<!doctype html>\n<html lang=\"ko\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>T3 Theme Studio</title>\n{}\n<style>{}</style>\n</head><body>\n<script>window.__T3_CFG__ = {};</script>\n<script>{}</script>\n<script>{}</script>\n<script>{}</script>\n<script>{}</script>\n</body></html>",

@@ -170,6 +170,16 @@ Open the right **색 역할** (Color roles) tab to fine-tune all 61 color roles 
 1. Type a name (such as `sidebar` or `말풍선`) in the search box to find a role. For terminal colors, search for `terminal` to find **터미널 글자** (Terminal text) and **터미널 배경** (Terminal background).
 2. Open a group such as **기본 (Foundation)** or **브랜드 & 콘텐츠** (Brand & Content) and click a color swatch. Roles you change here are kept even if you later change **기본 색** (Base colors).
 
+### Change a CSS selector
+
+Select an element and open **디자인 → CSS 선택자**. The default and higher-specificity presets apply immediately. You can copy either selector. Choose **사용자 지정** to edit it, check the highlighted matches, then press Ctrl or Cmd + Enter to apply. Press Esc to cancel.
+
+### Style chat code blocks
+
+In **구문 강조**, click a word in the C# sample or choose a group from the list. Outlines mark other tokens in that group. Set color, weight, and italics separately for light and dark mode.
+
+The generated CSS targets the default colors in T3 Code 0.1.17 chat code blocks. Tokens sharing a color change together, including parameters and punctuation in light mode. Results can vary by language and T3 Code version. Diff views are outside the scope of these rules.
+
 ### Edit in code
 
 Open the **코드** (Code) tab in the bottom drawer or click **코드** (Code) at the top right to edit the full `.t3theme.css` file in Monaco (the editor used in VS Code).

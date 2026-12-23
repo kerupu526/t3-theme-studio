@@ -571,6 +571,7 @@
     fdoc.documentElement.classList.toggle("dark", m === "dark");
     fdoc.getElementById("vars").textContent = M.varsCss(palette(), DATA, S.bgUrl, S.realPreview);
     fdoc.getElementById("user").textContent = M.designerCss(S.model) + "\n" + (S.model.raw || "");
+    paintSyntaxSample();
     bakeGrain();
     requestAnimationFrame(drawOverlays);
   }
@@ -1818,12 +1819,40 @@
     input.addEventListener("input", () => inspect(true));
     input.addEventListener("focus", () => inspect(true));
     input.addEventListener("blur", () => drawOverlays());
-    inspect(false);
-    const sec = section("CSS 선택자", {}, radios("선택자 방식",
-      [["base", "기본"], ["boost", "우선순위 강화"], ["custom", "사용자 지정"]],
-      !current?.target ? "base" : current.target === boost ? "boost" : "custom",
-      v => { if (v === "custom") { input.focus(); input.select(); } else commit(v === "base" ? base : boost); }, { full: true }),
-      input, h("div", { class: "row" }, status, h("span", { class: "spacer" }), apply));
+    const saved = !current?.target ? "base" : current.target === boost ? "boost" : "custom";
+    const cancel = h("button", { type: "button", class: "btn ghost", onclick: restore }, "취소");
+    const controls = h("div", {});
+    const sec = section("CSS 선택자", {}, controls, input,
+      h("div", { class: "row" }, status, h("span", { class: "spacer" }), cancel, apply));
+    function showMode(value) {
+      input.readOnly = value !== "custom";
+      apply.hidden = cancel.hidden = input.readOnly;
+      controls.replaceChildren(radios("선택자 방식",
+        [["base", "기본"], ["boost", "우선순위 강화"], ["custom", "사용자 지정"]], value,
+        v => {
+          if (v === "custom") {
+            showMode(v);
+            // Focus after the radio group's focus restoration.
+            queueMicrotask(() => { if (input.isConnected && !input.readOnly) { input.focus(); input.select(); } });
+          } else if (v === saved) restore();
+          else commit(v === "base" ? base : boost);
+        }, { full: true }));
+      inspect(false);
+    }
+    function restore() {
+      input.value = current?.target || base;
+      showMode(saved);
+      drawOverlays();
+      controls.querySelector('[aria-checked="true"]').focus();
+    }
+    input.addEventListener("keydown", e => {
+      if (input.readOnly || e.isComposing) return;
+      if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.key === "Escape") restore(); else commit(input.value);
+      }
+    });
+    showMode(saved);
     if (current?.props.length) {
       const details = h("details", { class: "priority-list" }, h("summary", {}, "속성별 !important"));
       current.props.forEach(([name], i) => {
@@ -2426,11 +2455,96 @@
       typeof x.start === "number" ? h("button", { type: "button", class: "btn ghost small", onclick: () => openCode(x.start) }, "코드에서 보기") : null));
     b.append(list);
   }
+  // A fixed C# example, independent of the user's files or chat history.
+  const syntaxExample = String.raw`// 센서 기록
+enum State { Idle, Ready }
+readonly record struct Point(int X, int Y);
+
+interface ILog<T> {
+    void Add(T item);
+}
+
+sealed class Log<T> : ILog<T> {
+    readonly T[] data = new T[8];
+    int count = 0;
+
+    public void Add(T item) {
+        if (count >= data.Length) return;
+        this.data[count++] = item;
+        var state = State.Ready;
+        string label = "OK\n";
+        if (count > 0 && label != null)
+            System.Console.WriteLine(state);
+    }
+}`;
+  const syntaxTokens = {
+    comment: "주석", keyword: "키워드", variable: "변수 · 필드", type: "자료형",
+    operator: "연산자", string: "문자열", function: "메서드", number: "숫자",
+    "variable.language": "인스턴스 · 네임스페이스", "variable.parameter": "매개변수",
+    punctuation: "괄호 · 구분자", constant: "상수", "string.escape": "이스케이프"
+  };
+  function exampleToken(t) {
+    if (t.startsWith("//")) return "comment";
+    if (/^\s/.test(t)) return "";
+    if (t === "\\n") return "string.escape";
+    if (t.startsWith('"')) return "string";
+    if (/^\d/.test(t)) return "number";
+    if (/^(enum|readonly|record|struct|interface|void|sealed|class|new|public|var|if|return)$/.test(t)) return "keyword";
+    if (t === "Length") return "variable";
+    if (/^(int|string|Log|ILog|T|State|Point|Console)$/.test(t)) return "type";
+    if (/^(this|System)$/.test(t)) return "variable.language";
+    if (/^(item|X|Y)$/.test(t)) return "variable.parameter";
+    if (/^(Add|WriteLine)$/.test(t)) return "function";
+    if (/^(Idle|Ready|null)$/.test(t)) return "constant";
+    if (/^[a-z]/i.test(t)) return "variable";
+    return /^[=+!&<>]/.test(t) ? "operator" : "punctuation";
+  }
+  function drawSyntaxCode(el, m, styles) {
+    const palette = CFG.syntaxColors[m];
+    const doc = el.ownerDocument;
+    el.replaceChildren();
+    for (const t of syntaxExample.match(/\/\/[^\n]*|\s+|\\n|"\w*|\w+|./g)) {
+      const token = exampleToken(t);
+      const key = m === "light" && token === "punctuation" ? "variable.parameter" : token;
+      if (!key) { el.append(t); continue; }
+      const span = doc.createElement("span");
+      span.dataset.token = key;
+      span.textContent = t;
+      const v = styles[key] || (m === "light" && key === "variable.parameter" && styles.punctuation) || {};
+      span.style.color = v.color || palette[key];
+      span.style.fontWeight = v.font_weight || "";
+      span.style.fontStyle = v.font_style || "";
+      el.append(span);
+    }
+  }
+  function paintSyntaxSample() {
+    const block = fdoc?.querySelector(".chat-markdown-codeblock");
+    if (!block) return;
+    const m = mode(), styles = S.model.syntax?.[m] || {};
+    const stamp = m + JSON.stringify(styles);
+    if (block._syntaxStamp === stamp) return;
+    block._syntaxStamp = stamp;
+    block.dataset.language = "csharp";
+    const label = block.querySelector(".chat-markdown-codeblock-header > span");
+    if (label) label.textContent = "C#";
+    const code = block.querySelector("pre code") || block;
+    drawSyntaxCode(code, m, styles);
+  }
+
+  let syntaxSelection = "keyword", syntaxScroll = [0, 0];
   function renderSyntax(b) {
     const m = mode(), pal = palette();
-    const tokens = { keyword: "키워드", variable: "변수", function: "함수", string: "문자열", comment: "주석", type: "자료형", number: "숫자", operator: "연산자" };
+    const tokens = { ...syntaxTokens };
+    if (m === "light") {
+      delete tokens.punctuation;
+      tokens["variable.parameter"] = "매개변수 · 괄호";
+    }
     const styles = S.model.syntax?.[m] || {};
     function update(key, patch) {
+      if (m === "light" && key === "variable.parameter" && styles.punctuation) {
+        styles[key] ||= styles.punctuation;
+        delete styles.punctuation;
+      }
       const next = { ...styles[key], ...patch };
       for (const k of Object.keys(next)) if (!next[k]) delete next[k];
       if (patch && Object.keys(next).length) styles[key] = next; else delete styles[key];
@@ -2439,13 +2553,36 @@
       if (!Object.keys(syntax).length) delete S.model.syntax;
       changed(true); renderRight();
     }
-    const sample = h("pre", { class: "syntax-example", style: { backgroundColor: pal.canvas, color: pal.text } });
-    const sec = section("구문 강조 · " + modeName(m), {}, sample, h("p", { class: "hint" }, "예시에서 색과 글꼴을 확인해요. 빈 값은 테마 기본값을 따라요."));
-    const examples = { comment: "// 인사말\n", keyword: "const ", variable: "name", type: ": string ", operator: "= ", string: '"T3";\n', function: "greet", number: "(42);" };
-    for (const [key, code] of Object.entries(examples)) {
-      const v = styles[key] || {};
-      sample.append(h("span", { style: { color: v.color, fontStyle: v.font_style, fontWeight: v.font_weight } }, code));
-      const color = h("input", { class: "code", value: v.color || "", placeholder: "#RRGGBB", "aria-label": tokens[key] + " 색상", onchange: () => {
+    const sample = h("pre", { class: "syntax-example", style: { backgroundColor: pal.codeBackground || pal.canvas, color: pal.text } });
+    drawSyntaxCode(sample, m, styles);
+    if (!tokens[syntaxSelection]) syntaxSelection = "variable.parameter";
+    const key = syntaxSelection;
+    function choose(next) {
+      syntaxSelection = next;
+      refreshTab("syntax");
+    }
+    for (const span of sample.querySelectorAll("[data-token]")) {
+      span.title = tokens[span.dataset.token];
+      span.classList.toggle("selected", span.dataset.token === key);
+    }
+    sample.addEventListener("click", e => {
+      if (e.target.dataset.token) choose(e.target.dataset.token);
+    });
+    sample.addEventListener("scroll", () => {
+      if (sample.isConnected) syntaxScroll = [sample.scrollLeft, sample.scrollTop];
+    });
+    requestAnimationFrame(() => {
+      if (sample.isConnected) sample.scrollTo(...syntaxScroll);
+    });
+    const sec = section("구문 강조 · " + modeName(m), {}, h("strong", {}, "C# 예제"),
+      h("p", { class: "hint" }, "코드에서 바꿀 부분을 누르거나 아래 목록에서 골라 보세요."), sample,
+      selectField("구문 요소", key, Object.entries(tokens), choose));
+    const info = h("div", {},
+      h("p", { class: "hint" }, "채팅 코드 블록의 기본색을 기준으로 바꿔요. 같은 색을 쓰는 항목은 함께 바뀌며, 언어와 T3 Code 버전에 따라 결과가 달라질 수 있어요."),
+      h("p", { class: "hint" }, "클래스·구조체·열거형·인터페이스·제네릭은 자료형으로, 배열 기호는 괄호로 표시해요."));
+    {
+      const v = styles[key] || (m === "light" && key === "variable.parameter" && styles.punctuation) || {};
+      const color = h("input", { class: "code", value: v.color || "", placeholder: CFG.syntaxColors[m][key], "aria-label": tokens[key] + " 색상", onchange: () => {
         const value = color.value.trim();
         if (value && !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value)) {
           toast("색상은 # 뒤에 6자리 또는 8자리로 입력해 주세요.", "err"); color.value = v.color || ""; return;
@@ -2454,14 +2591,15 @@
       } });
       sec.append(h("div", { class: "syntax-token" },
         h("div", { class: "row" }, h("strong", {}, tokens[key]), h("span", { class: "spacer" }),
-          h("input", { type: "color", value: (v.color || pal.text || "#888888").slice(0, 7), "aria-label": tokens[key] + " 색 선택",
-            oninput: e => { color.value = e.target.value; sample.children[Object.keys(examples).indexOf(key)].style.color = color.value; },
+          h("input", { type: "color", value: (v.color || CFG.syntaxColors[m][key]).slice(0, 7), "aria-label": tokens[key] + " 색 선택",
+            oninput: e => { color.value = e.target.value; for (const el of sample.querySelectorAll('[data-token="' + key + '"]')) el.style.color = color.value; },
             onchange: e => update(key, { color: e.target.value }) }), color,
           h("button", { type: "button", class: "btn ghost", onclick: () => update(key, null) }, "초기화")),
         h("div", { class: "grid2" },
           selectField("기울기", v.font_style || "", [["", "기본 기울기"], ["normal", "보통"], ["italic", "기울임"]], x => update(key, { font_style: x })),
           selectField("굵기", String(v.font_weight || ""), [["", "기본 굵기"], ["400", "보통"], ["700", "굵게"]], x => update(key, { font_weight: Number(x) })))));
     }
+    sec.append(info);
     b.append(sec);
   }
 

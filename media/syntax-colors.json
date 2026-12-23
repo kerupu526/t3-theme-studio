@@ -1,0 +1,14 @@
+{
+  "dark": {
+    "comment": "#737373", "keyword": "#ff678d", "variable": "#ffa359", "type": "#d568ea",
+    "operator": "#08c0ef", "string": "#5ecc71", "function": "#9d6afb", "number": "#68cdf2",
+    "variable.language": "#ffab16", "variable.parameter": "#a3a3a3", "punctuation": "#636363",
+    "constant": "#ffd452", "string.escape": "#61d5c0"
+  },
+  "light": {
+    "comment": "#5c5c5c", "keyword": "#b12251", "variable": "#8f4e17", "type": "#912ba7",
+    "operator": "#006781", "string": "#106a2b", "function": "#693acf", "number": "#0b5267",
+    "variable.language": "#7e540e", "variable.parameter": "#4b4b4b", "punctuation": "#4b4b4b",
+    "constant": "#735b02", "string.escape": "#0b685b"
+  }
+}

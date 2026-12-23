@@ -735,6 +735,33 @@ fn resolve_asset(base_dir: &Path, rel: &str) -> Result<Option<PathBuf>, String> 
     Ok((abs != root && abs.starts_with(&root)).then_some(abs))
 }
 
+// T3 Code 0.1.17 drops syntax from environment themes. Its chat highlighter
+// emits inline Pierre colors, with an extra contrast adjustment in light mode.
+fn syntax_css(syntax: &Value) -> String {
+    static PALETTE: LazyLock<Value> = LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../media/syntax-colors.json")).unwrap()
+    });
+    let mut out = String::new();
+    if !valid_syntax(syntax) { return out; }
+    for (mode, root) in [("light", ":root:not(.dark)"), ("dark", ":root.dark")] {
+        for (token, color) in PALETTE[mode].as_object().unwrap() {
+            // Light Pierre assigns parameters and punctuation the same color.
+            if mode == "light" && token == "punctuation" && syntax[mode]["variable.parameter"].is_object() { continue; }
+            let Some(style) = syntax[mode][token].as_object() else { continue };
+            if style.is_empty() { continue; }
+            let hex = color.as_str().unwrap();
+            out += &format!(r#"{root} .chat-markdown-codeblock .chat-markdown-shiki span:is([style^="color:{hex}" i],[style^="color: {hex}" i],[style*=";color:{hex}" i],[style*="; color: {hex}" i]){{"#);
+            for (key, prop) in [("color", "color"), ("font_style", "font-style"), ("font_weight", "font-weight")] {
+                if let Some(value) = style.get(key) {
+                    out += &format!("{prop}:{}!important;", js_string(value));
+                }
+            }
+            out += "}\n";
+        }
+    }
+    out
+}
+
 /// Build the JSON for <themesDir>/<id>.json. Inlines local url()s relative to `base_dir`.
 pub fn build(parsed: &Parsed, base_dir: Option<&Path>) -> Built {
     let d = data();
@@ -781,6 +808,9 @@ pub fn build(parsed: &Parsed, base_dir: Option<&Path>) -> Built {
                 diagnostics.push(diag(u.start, u.end, "error", format!("{v}: {err}")));
             }
         }
+    }
+    if let Some(syntax) = &parsed.syntax {
+        css = syntax_css(syntax) + &css;
     }
     let css_chars = utf16_len(&css);
     let asset_chars: usize = assets.iter().map(|a| a.chars).sum();
@@ -958,7 +988,10 @@ pub fn from_json(json: &str, fallback_id: &str) -> Result<String, String> {
     let variant = get("variants").filter(|v| truthy(Some(v))).and_then(|v| v.get(other)).filter(|v| truthy(Some(v)));
     *colors.get_mut(other) = spread_colors(variant);
     let raw = if truthy(get("css")) {
-        format!("/* ── 직접 작성 CSS (가져온 테마) ── */\n{}\n", js_string(get("css").unwrap()))
+        let css = js_string(get("css").unwrap());
+        let generated = get("syntax").map(syntax_css).unwrap_or_default();
+        let user = css.strip_prefix(&generated).unwrap_or(&css);
+        format!("/* ── 직접 작성 CSS (가져온 테마) ── */\n{user}\n")
     } else {
         SAMPLE_RAW.to_string()
     };
@@ -1014,7 +1047,17 @@ mod tests {
         let model = to_model(&parse(&text));
         assert_eq!(model.syntax.as_ref(), Some(&syntax));
         let saved = serialize(&super::super::host::clean_model(&serde_json::to_value(model).unwrap()));
-        assert_eq!(build(&parse(&saved), None).theme["syntax"], syntax);
+        let built = build(&parse(&saved), None);
+        assert_eq!(built.theme["syntax"], syntax);
+        let css = built.theme["css"].as_str().unwrap();
+        assert!(css.contains(":root:not(.dark) .chat-markdown-codeblock .chat-markdown-shiki"));
+        assert!(css.contains("color:#b12251"));
+        assert!(css.contains("color:#013456!important;font-weight:700!important;"));
+        assert!(css.contains("font-style:italic!important;"));
+        assert_eq!(built.stats.css_chars, utf16_len(css));
+        let imported = from_json(&theme_json(&built.theme), "demo").unwrap();
+        let again = build(&parse(&imported), None);
+        assert_eq!(again.theme["css"], built.theme["css"]);
         for bad in ["#fff", "red", "#GGGGGG"] {
             assert!(has_errors(&parse(&saved.replace("#013456", bad)).diagnostics));
         }
