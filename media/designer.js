@@ -111,28 +111,48 @@
   // ================================================================ targets
   // T3 renders user message text with .chat-markdown too, so the bare class picks both messages at once
   const ASSIST_TEXT = '[data-message-role="assistant"] .chat-markdown';
+  const PROMPT_HINT = '[data-slot="composer-host"] .text-placeholder';
+  const PROMPT_TEXT = ".composer-tiptap";
+  const promptMarks = ["spelling-error", "grammar-error"].map(mark => `.composer-tiptap :where(*)::${mark}, .composer-tiptap::${mark}`);
+  const controls = {
+    '[data-slot="composer-host"] button[type="submit"]': "전송 버튼",
+    '[data-slot="composer-host"] button[aria-label="Attach files"]': "파일 첨부 버튼",
+    '[data-slot="composer-host"] [data-chat-provider-model-picker]': "모델 선택 버튼",
+    '[data-slot="composer-host"] button[aria-label="Start voice input"]': "음성 입력 버튼",
+    '[data-slot="composer-host"] button[aria-label="More composer controls"]': "더보기 버튼",
+  };
+  const PROMPT_DEFAULT = ':where([data-slot="composer-host"]) .text-placeholder';
+  // T3 sets the bubble text's own size, line height and color on .chat-markdown,
+  // so the bubble's text settings are written there.
+  const USER_TEXT = '[data-user-message-bubble] .chat-markdown';
+  const TEXT_IN = { "[data-user-message-bubble]": USER_TEXT };
+  /** A rule the designer writes on behalf of the selected element (its text, its placeholder). */
+  const linkedRule = (sel, r) => r.sel === TEXT_IN[sel] || (sel === PROMPT_TEXT && r.sel === PROMPT_DEFAULT);
   const GROUPS = [
     ["레이아웃", "layout", ["body", '[data-slot="sidebar"]', '[data-slot="sidebar-inner"]', "[data-chat-header]", '[data-workspace-area="conversation"]', ".messages-timeline-scroll", "[data-thread-terminal-drawer]", "[data-settings-page-scroll]"]],
     ["사이드바", "layout-sidebar", ["[data-thread-item]", '[data-slot="project-monogram"]']],
     ["채팅", "message-circle", ["[data-timeline-row-kind]", '[data-message-role="user"]', "[data-user-message-bubble]", '[data-message-role="assistant"]', ASSIST_TEXT, ".chat-markdown-codeblock", "[data-thread-details-card]"]],
-    ["입력창", "keyboard", ["[data-chat-composer-form]", '[data-slot="composer-host"]', ".composer-tiptap"]],
+    ["입력창", "keyboard", ["[data-chat-composer-form]", '[data-slot="composer-host"]', PROMPT_TEXT, ...Object.keys(controls)]],
     ["컴포넌트", "components", ['[data-slot="button"]', '[data-slot="input"]', '[data-slot="switch"]', '[data-slot="select-trigger"]', '[data-slot="dialog-popup"]', '[data-slot="popover-popup"]', '[data-slot="menu-popup"]', '[data-slot="tooltip-popup"]']],
     ["스크롤바와 아이콘", "icons", ['[data-slot="scroll-area-scrollbar"]', '[data-slot="scroll-area-thumb"]', "svg.lucide", "::-webkit-scrollbar", "::-webkit-scrollbar-thumb"]],
   ];
   const LABEL = Object.fromEntries(DATA.SELECTORS.map(([s, l]) => [s, l]));
   LABEL.body = "앱 전체 (글꼴, 기본 글자색)";
+  LABEL[PROMPT_HINT] = "입력창 안내 문구 (placeholder)";
+  Object.assign(LABEL, controls);
   LABEL[ASSIST_TEXT] = LABEL[".chat-markdown"] || "어시스턴트 텍스트";
   LABEL[".chat-markdown"] = "메시지 글자 (사용자와 어시스턴트 모두)";
-  const PICKABLE = GROUPS.flatMap(([, , s]) => s).filter((s) => s !== "body" && !s.startsWith("::"));
+  const PICKABLE = GROUPS.flatMap(([, , s]) => s).filter((s) => s !== "body" && !s.startsWith("::")).concat(PROMPT_HINT);
   const CHAT_BG = '[data-workspace-area="conversation"]';
   const RELATED = {
+
     body: ["canvas", "text", "accent"], '[data-slot="sidebar"]': ["sidebar", "sidebarForeground", "sidebarBorder", "sidebarMutedForeground"],
     '[data-slot="sidebar-inner"]': ["sidebar", "sidebarControlSurface"], "[data-thread-item]": ["sidebarForeground", "sidebarRowHover", "sidebarRowSelected", "sidebarRowActive"],
     '[data-slot="project-monogram"]': ["accent", "accentForeground"], "[data-chat-header]": ["toolbar", "toolbarForeground", "toolbarBorder"],
     [CHAT_BG]: ["canvas", "text"], "[data-user-message-bubble]": ["messageSurface", "messageForeground"],
     [ASSIST_TEXT]: ["text", "accent"], ".chat-markdown": ["text", "accent"], ".chat-markdown-codeblock": ["codeBackground", "codeForeground", "border"],
     "[data-thread-details-card]": ["surface", "border"], '[data-slot="composer-host"]': ["surfaceRaised", "input", "placeholder", "messageAction"],
-    ".composer-tiptap": ["placeholder", "text"], "[data-thread-terminal-drawer]": ["terminalBackground", "terminalForeground", "terminalCursor", "terminalSelection"],
+    "[data-thread-terminal-drawer]": ["terminalBackground", "terminalForeground", "terminalCursor", "terminalSelection"],
     '[data-slot="button"]': ["secondary", "secondaryForeground", "border"], '[data-slot="input"]': ["input", "text"],
     '[data-slot="switch"]': ["accent", "accentForeground"], '[data-slot="popover-popup"]': ["surfaceOverlay", "border", "accentSurface"],
     '[data-slot="menu-popup"]': ["surfaceOverlay", "border", "accentSurface"], '[data-slot="tooltip-popup"]': ["text", "canvas"],
@@ -206,10 +226,10 @@
   }
   function radios(label, opts, current, onChange, o = {}) {
     const g = h("div", { class: "seg" + (o.full ? " full" : ""), role: "radiogroup", "aria-label": label });
-    for (const [v, l, icon, extra] of opts) {
+    for (const [v, l, icon, extra, tip] of opts) {
       g.append(h("button", {
         type: "button", role: "radio", "aria-checked": String(v === current), tabindex: v === current ? "0" : "-1",
-        "data-fk": `radio-${label}-${v}`, "aria-label": o.iconOnly ? l : null, "data-tip": o.iconOnly ? l : null,
+        "data-fk": `radio-${label}-${v}`, "aria-label": o.iconOnly ? l : null, "data-tip": o.iconOnly ? l : tip || null,
         onclick: () => { if (v !== current) keepFocus(() => onChange(v)); },
       }, icon ? ic(icon, 14) : null, o.iconOnly ? null : l, extra || null));
     }
@@ -293,6 +313,10 @@
   }
   function getPropOn(sel, m, p) { const r = rule(sel, m); const e = r && r.props.find((x) => x[0] === p); return e ? e[1] : ""; }
   function setPropOn(sel, m, p, v, commit) {
+    const prompt = sel === PROMPT_TEXT && !rule(sel, m)?.target;
+    if (prompt && ["font-size", "font-family", "font-weight", "line-height", "letter-spacing"].includes(p)) {
+      setPropOn(PROMPT_DEFAULT, m, p, v, false);
+    }
     const r = rule(sel, m, true);
     const i = r.props.findIndex((x) => x[0] === p);
     v = v == null ? "" : String(v).trim();
@@ -309,8 +333,38 @@
 
   // ================================================================ sync
   let sendTimer = null, dirty = false;
+  function promptProofingCss() {
+    return S.model.rules.filter(r => r.sel === PROMPT_TEXT && !r.target &&
+      r.props.some(([p]) => p === "--studio-text-gradient")).map(r =>
+      [PROMPT_TEXT + " p", ...promptMarks].map(sel =>
+        M.prefixSelector(sel, r.mode) + " { color: transparent !important; caret-color: var(--foreground, CanvasText); }"
+      ).join("\n")).join("\n");
+  }
+  // The placeholder shares the prompt text's grid cell. T3 gives the text -m-1 p-1 and the
+  // placeholder neither, so the placeholder first gets the text's box (once, for every mode) and
+  // then the text's position, width and spacing, mode by mode. Heights stay out: T3's min-height
+  // keeps the text box tall, and a placeholder squeezed below its own text would lose the part a
+  // text gradient paints. The text is a block in a block, so its auto margins never act
+  // vertically and only act sideways once it has a width; the placeholder is a grid item, so its
+  // copy turns vertical auto into 0 and keeps the full width.
+  // theme.rs build() writes the same rules for T3 Code.
+  const PROMPT_SHARED = /^(?:translate|transform|scale|rotate|position|top|right|bottom|left|inset(?:-.+)?|(?:min-|max-)?width|margin(?:-.+)?|padding(?:-.+)?|box-sizing)$/;
+  const PROMPT_V_MARGIN = /^margin-(?:top|bottom|block(?:-start|-end)?)$/;
+  const PROMPT_H_MARGIN = /^margin(?:-(?:left|right|inline(?:-start|-end)?))?$/;
+  function promptLayoutCss() {
+    const copies = S.model.rules.filter(r => r.sel === PROMPT_TEXT && !r.target).map(r => {
+      const shared = r.props.map(([p, v]) => [p, String(v ?? "").trim().replace(/\s*!important\s*$/i, "")])
+        .filter(([p, v]) => PROMPT_SHARED.test(p) && v)
+        .map(([p, v]) => [p, v === "auto" && PROMPT_V_MARGIN.test(p) ? "0px" : v]);
+      if (shared.some(([p, v]) => PROMPT_H_MARGIN.test(p) && /\bauto\b/.test(v)) && !shared.some(([p]) => p === "width")) shared.push(["width", "100%"]);
+      return [r.mode, shared];
+    }).filter(([, shared]) => shared.length);
+    if (!copies.length) return "";
+    return [PROMPT_DEFAULT + " { margin: calc(var(--spacing) * -1); padding: var(--spacing); }", ...copies.map(([mode, shared]) =>
+      M.prefixSelector(PROMPT_DEFAULT, mode) + " {" + shared.map(([p, v]) => ` ${p}: ${v};`).join("") + " }")].join("\n");
+  }
   function changed(commit) {
-    if (previewingColor) { renderFrameCss(); return; }
+    if (previewingStyle) { renderFrameCss(); return; }
     dirty = true;
     renderFrameCss();
     refreshTab("layers");
@@ -352,7 +406,7 @@
     const errs = (b.diagnostics || []).filter((d) => d.severity === "error");
     if (errs.length) setStatus("err", `오류 ${errs.length}개, 반영 안 됨`);
     else if (b.ok === false) setStatus("err", b.message);
-    else if (!dirty) setStatus("ok", b.live === false ? "작업 파일만 저장" : "T3 Code와 동기화됨");
+    else if (!dirty) setStatus("ok", b.live === false ? "작업 파일만 저장" : CFG.isolated ? "테스트 폴더에 저장됨" : "T3 Code와 동기화됨");
     refreshTab("assets");
     refreshTab("problems");
     if (codeEd) codeEd.setDiagnostics(b.diagnostics);
@@ -579,7 +633,8 @@
     const m = mode();
     fdoc.documentElement.classList.toggle("dark", m === "dark");
     fdoc.getElementById("vars").textContent = M.varsCss(palette(), DATA, S.bgUrl, S.realPreview);
-    fdoc.getElementById("user").textContent = M.designerCss(S.model) + "\n" + (S.model.raw || "");
+    // generated rules go last, in the same order theme.rs build() appends them for T3 Code
+    fdoc.getElementById("user").textContent = M.designerCss(S.model) + "\n" + (S.model.raw || "") + "\n" + promptProofingCss() + "\n" + promptLayoutCss();
     paintSyntaxSample();
     bakeGrain();
     requestAnimationFrame(drawOverlays);
@@ -629,6 +684,8 @@
     if (doc === fdoc) grainStyle.textContent = `:root,html[data-theme-id]{--surface-grain:url("${url}")!important}`;
   }
   function findTarget(el) {
+    const control = el?.closest?.("button");
+    if (control) for (const sel of Object.keys(controls)) if (control.matches(sel)) return { sel, el: control };
     for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
       for (const s of PICKABLE) {
         let hit = false;
@@ -903,6 +960,7 @@
   }
   let selPicked = null; // the exact element clicked (a selector can match many)
   function select(sel, el) {
+    if (sel === PROMPT_HINT) { sel = PROMPT_TEXT; el = fdoc?.querySelector(sel); }
     if (el !== undefined) selPicked = el;
     if (sel === S.sel) return;
     S.sel = sel;
@@ -966,7 +1024,12 @@
   const COMPOSER = '[data-slot="composer-host"]';
   const COMPOSER_EDGE = ':is([data-slot="composer-host"], [data-chat-composer-main-surface])::after';
   const COMPOSER_INNER = '[data-slot="composer-host"] :is([data-chat-composer-main-surface], [data-chat-composer-surface])';
-  const composerParts = [COMPOSER_EDGE, COMPOSER_INNER];
+  // The glass background moves from the shell to the host with a context row.
+  const COMPOSER_GLASS = ':is([data-slot="composer-shell"], [data-slot="composer-host"])::before';
+  const COMPOSER_SPACE = '[data-slot="composer-host"] [data-chat-composer-main-surface]';
+  const composerParts = [COMPOSER_EDGE, COMPOSER_INNER, COMPOSER_GLASS, COMPOSER_SPACE];
+  const strokeLayer = sel => `:is(${sel})::after`;
+  const strokeMask = "linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0)";
   const layoutProps = /^(?:translate|transform|scale|rotate|position|top|right|bottom|left|inset(?:-.+)?|(?:min-|max-)?(?:width|height)|margin(?:-.+)?|padding(?:-.+)?|gap|row-gap|column-gap|flex(?:-.+)?|align-self|justify-self|order|z-index|box-sizing|overflow(?:-.+)?)$/;
   function resetDesign(scope) {
     const messages = {
@@ -985,11 +1048,16 @@
     } else if (scope === "element") {
       const current = rule();
       S.model.rules = S.model.rules.filter(r => r !== current &&
+        !(r.sel === strokeLayer(S.sel) && r.mode === S.selMode && r.props.some(([p]) => p === "--studio-stroke-gradient")) &&
+        !(linkedRule(S.sel, r) && r.mode === S.selMode) &&
         !(S.sel === COMPOSER && composerParts.includes(r.sel) && r.mode === S.selMode));
     } else {
       for (const r of S.model.rules) {
         for (let i = r.props.length - 1; i >= 0; i--) {
+          if (r.props.some(([p]) => p === "--studio-stroke-gradient") && ["position", "inset", "box-sizing"].includes(r.props[i][0])) continue;
           if (!layoutProps.test(r.props[i][0])) continue;
+          if (r.sel === COMPOSER_SPACE && r.props[i][0] === "padding" && r.props.some(([p]) => p === "--studio-edge-space")) continue;
+          if (r.sel === COMPOSER_EDGE && r.props[i][0] === "inset" && r.props.some(([p]) => p === "--studio-stroke-position")) continue;
           r.props.splice(i, 1);
           r.priority?.splice(i, 1);
         }
@@ -1011,8 +1079,9 @@
     const history = type => { flush(); bridge.send({ type }); };
     const menu = menuEl = h("div", { class: "menu", role: "menu", "aria-label": "파일" },
       item("실행 취소", () => history("undo")), item("다시 실행", () => history("redo")), h("hr"),
-      item(S.built?.live === false ? "실시간 반영 켜기" : "실시간 반영 끄기", toggleLive), h("hr"),
-      item("선택한 요소 초기화…", () => resetDesign("element"), !S.sel || (!rule() && !(S.sel === COMPOSER && composerParts.some(p => rule(p))))),
+      item(CFG.isolated ? (S.built?.live === false ? "테스트 JSON 저장 켜기" : "테스트 JSON 저장 끄기") : S.built?.live === false ? "실시간 반영 켜기" : "실시간 반영 끄기", toggleLive), h("hr"),
+      item("선택한 요소 초기화…", () => resetDesign("element"), !S.sel || (!rule() && !(S.sel === COMPOSER && composerParts.some(p => rule(p))) &&
+        !S.model.rules.some(r => r.mode === S.selMode && linkedRule(S.sel, r)))),
       item("전체 배치 초기화…", () => resetDesign("layout")),
       item("디자이너 전체 초기화…", () => resetDesign("all")),
       item("화면에 맞추기", fit));
@@ -1039,7 +1108,7 @@
     if (!t) return;
     t.innerHTML = "";
     const live = isLive();
-    const apply = live
+    const apply = CFG.isolated ? h("span", { class: "btn", "data-tip": "테스트 폴더에만 저장하며 실제 T3 Code에 적용하지 않아요." }, "격리 테스트") : live
       ? h("button", { type: "button", class: "btn live", id: "applyBtn", "data-tip": "T3 Code가 지금 이 테마를 쓰고 있어요. 고치는 대로 앱이 바로 바뀌어요", onclick: () => doApply(apply) }, ic("circle-check", 16), "T3 Code에 실시간 반영 중")
       : h("button", { type: "button", class: "btn primary", id: "applyBtn", "data-tip": "이 테마를 T3 Code의 현재 테마로 바꿔요. 그다음부터는 고치는 대로 바로 반영돼요", onclick: () => doApply(apply) }, ic("rocket", 16), "T3 Code에 적용");
     t.append(...[
@@ -1057,7 +1126,7 @@
     notifyShell();
   }
   async function doApply(btn) {
-    if (applyBusy) return;
+    if (CFG.isolated || applyBusy) return;
     applyBusy = true; flush();
     btn.disabled = true;
     const res = await request({ type: "apply" });
@@ -1076,7 +1145,7 @@
     const host = $("#banner");
     if (!host) return;
     host.innerHTML = "";
-    if (S.built?.live === false || bannerDismissed || S.active === undefined || isLive() || !S.model) return;
+    if (CFG.isolated || S.built?.live === false || bannerDismissed || S.active === undefined || isLive() || !S.model) return;
     const msg = S.active
       ? h("span", {}, "지금 T3 Code는 ", h("b", {}, S.active), " 테마를 쓰고 있어서, 여기서 고친 내용이 앱에는 보이지 않습니다.")
       : h("span", {}, "이 테마를 T3 Code에 적용하면 고치는 대로 앱에 바로 보입니다.");
@@ -1099,7 +1168,7 @@
 
     const tree = h("div", { class: "tree", role: "tree", "aria-label": "레이어" });
     const items = [];
-    const styled = (s) => S.model.rules.some((r) => r.sel === s && r.props.length);
+    const styled = (s) => S.model.rules.some((r) => (r.sel === s || r.sel === TEXT_IN[s]) && r.props.length);
     let hiddenCount = 0;
     items.push({ key: "__theme", level: 1, label: "테마 (색, 프리셋)", icon: "palette", sel: null });
     for (const [g, icon, sels] of GROUPS) {
@@ -1116,7 +1185,7 @@
         items.push({ key: "s:" + s, level: 2, label: LABEL[s] || s, icon: s === "body" ? "typography" : "box", sel: s, absent, styled: styled(s), parent: "g:" + g });
       }
     }
-    const current = S.sel ? "s:" + S.sel : "__theme";
+    const current = S.sel ? "s:" + (S.sel === PROMPT_HINT ? PROMPT_TEXT : S.sel) : "__theme";
     const focusKey = items.some((i) => i.key === current) ? current : items[0].key;
     for (const it of items) {
       const isSel = it.key === current;
@@ -1531,19 +1600,28 @@
     });
   }
   /** Number field: icon/text label that scrubs, value input, optional unit. */
+  function fieldReset(input, o, onChange) {
+    const name = input.getAttribute("aria-label") + " 초기화";
+    return h("button", { type: "button", class: "unit reset-value", "aria-label": name, "data-tip": name,
+      onmousedown: e => e.preventDefault(), onclick: () => {
+        input.value = o.resetValue ?? "";
+        onChange(input.value, true);
+      } }, h("span", {}, o.unit || "×"));
+  }
   function numField(label, value, onChange, o = {}) {
     const input = h("input", { class: "num", value: value ?? "", inputmode: "decimal", spellcheck: "false", placeholder: o.placeholder || "", "aria-label": o.aria || o.tip || (typeof label === "string" ? label : "") });
     input.addEventListener("input", () => onChange(input.value, false));
     input.addEventListener("change", () => onChange(input.value, true));
     const lab = h("span", { class: "lab", "aria-hidden": "true" }, o.icon ? ic(o.icon, 14) : label);
     scrub(lab, input, { ...o, set: onChange, tip: o.tip ? `${o.tip}: 드래그해서 조절` : undefined });
-    return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, lab, input, o.unit ? h("span", { class: "unit" }, o.unit) : null);
+    return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, lab, input, fieldReset(input, o, onChange));
   }
   function textField(label, value, onChange, o = {}) {
     const input = h("input", { value: value ?? "", spellcheck: "false", placeholder: o.placeholder || "", class: o.code ? "code" : "", "aria-label": o.aria || label, "data-fk": o.fk });
     input.addEventListener("input", () => onChange(input.value, false));
     input.addEventListener("change", () => onChange(input.value, true));
-    return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, label ? h("span", { class: "lab", "aria-hidden": "true" }, o.icon ? ic(o.icon, 14) : label) : null, input);
+    return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, label ? h("span", { class: "lab", "aria-hidden": "true" }, o.icon ? ic(o.icon, 14) : label) : null, input,
+      o.code && o.aria !== "속성 이름" ? fieldReset(input, o, onChange) : null);
   }
   function selectField(aria, value, options, onChange, o = {}) {
     return h("div", { class: "fld" + (o.cls ? " " + o.cls : "") }, o.icon ? h("span", { class: "lab", "aria-hidden": "true" }, ic(o.icon, 14)) : null, dropdown(aria, value, options, onChange, o));
@@ -1598,7 +1676,7 @@
     return b;
   }
   /** Swatch + hex + alpha% (alpha label scrubs). */
-  let previewingColor = false;
+  let previewingStyle = false;
   function colorField(value, onChange, o = {}) {
     const name = o.label || "색";
     const fill = h("i");
@@ -1625,15 +1703,15 @@
         const model = S.model;
         try {
           S.model = structuredClone(model);
-          previewingColor = true;
+          previewingStyle = true;
           onChange(v, false);
         } finally {
-          previewingColor = false;
+          previewingStyle = false;
           S.model = model;
         }
       }
       const paint = v => { txt.value = v; show(v); preview(v); };
-      openColorPicker(pick, name, withAlpha(c.hex, c.a), paint,
+      openPicker(pick, name, withAlpha(c.hex, c.a), paint,
         v => { txt.value = v; show(v); onChange(v, true); },
         () => { paint(original); renderFrameCss(); }, o.noAlpha);
     };
@@ -1645,7 +1723,8 @@
       alpha.addEventListener("input", () => fromAlpha(false));
       alpha.addEventListener("change", () => fromAlpha(true));
       scrub(lab, alpha, { step: 1, min: 0, max: 100, base: 100, tip: "불투명도: 드래그해서 조절", set: (v, c) => { alpha.value = v; fromAlpha(c); } });
-      wrap.append(h("div", { class: "fld alpha" }, lab, alpha, h("span", { class: "unit" }, "%")));
+      wrap.append(h("div", { class: "fld alpha" }, lab, alpha,
+        fieldReset(alpha, { unit: "%", resetValue: 100 }, () => fromAlpha(true))));
     }
     return wrap;
   }
@@ -1653,7 +1732,7 @@
   function section(title, o = {}, ...kids) {
     const foldable = !o.empty && typeof title === "string" && kids.some(Boolean);
     const heading = h("h3", {}, title);
-    const sec = h("section", { class: "sec" + (o.empty ? " is-empty" : ""), "aria-label": title },
+    const sec = h("section", { class: "sec" + (o.empty ? " is-empty" : "") + (o.cls ? " " + o.cls : ""), "aria-label": title },
       h("div", { class: "sec-h" }, heading, o.acts ? h("div", { class: "acts" }, o.acts) : null), ...kids);
     if (foldable) {
       const button = h("button", { class: "fold", type: "button" }, ic("chevron-down", 12), title);
@@ -1672,11 +1751,24 @@
   }
 
   // ================================================================ fill: values, popover, gradient editor
+  // Color interpolation: "in oklch", "in oklch longer hue". It can sit before or after the
+  // direction or shape. g.space "" is the CSS default (sRGB for these stops) and is written
+  // without a keyword, so gradients made before this stay byte-identical.
+  const GRADIENT_SPACE = /(?:^|\s)in\s+([a-z][\w-]*(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?)(?=\s|$)/i;
   function parseGradient(v) {
     const m = String(v || "").trim().match(/^(linear|radial)-gradient\(([\s\S]*)\)$/);
     if (!m) return null;
     const parts = M.splitTop(m[2], ",").map((x) => x.trim()).filter(Boolean);
-    const g = { type: m[1], angle: 180, stops: [] };
+    const g = { type: m[1], angle: 180, space: "", stops: [] };
+    const cim = parts.length ? parts[0].match(GRADIENT_SPACE) : null;
+    if (cim) {
+      const rest = (parts[0].slice(0, cim.index) + " " + parts[0].slice(cim.index + cim[0].length)).trim().replace(/\s+/g, " ");
+      if (!rest || (m[1] === "linear" ? /^(-?[\d.]+deg|to .+)$/.test(rest) : /(circle|ellipse|at\s)/.test(rest))) {
+        g.space = cim[1].toLowerCase().replace(/\s+/g, " ");
+        if (g.space === "srgb") g.space = "";
+        if (rest) parts[0] = rest; else parts.shift();
+      }
+    }
     if (parts.length && m[1] === "linear" && /^-?[\d.]+deg$/.test(parts[0])) g.angle = parseFloat(parts.shift());
     else if (parts.length && m[1] === "linear" && /^to /.test(parts[0])) { const map = { "to top": 0, "to right": 90, "to bottom": 180, "to left": 270 }; g.angle = map[parts.shift()] ?? 180; }
     else if (parts.length && m[1] === "radial" && /(circle|ellipse|at\s)/.test(parts[0]) && !parseColor(parts[0].split(/\s+/)[0])) parts.shift();
@@ -1689,7 +1781,10 @@
     return g;
   }
   const stopsCss = (g) => [...g.stops].sort((a, b) => a.p - b.p).map((s) => `${s.c} ${Math.round(s.p * 10) / 10}%`).join(", ");
-  const gradientCss = (g) => (g.type === "radial" ? `radial-gradient(circle at center, ${stopsCss(g)})` : `linear-gradient(${Math.round(g.angle)}deg, ${stopsCss(g)})`);
+  const gradientCss = (g) => {
+    const cim = g.space ? ` in ${g.space}` : "";
+    return g.type === "radial" ? `radial-gradient(circle at center${cim}, ${stopsCss(g)})` : `linear-gradient(${Math.round(g.angle)}deg${cim}, ${stopsCss(g)})`;
+  };
   function fillInfo(bg) {
     if (!bg) return { kind: "none" };
     if (/^var\(--theme-background-image\)/.test(bg)) return { kind: "image", src: "themebg", ...imgOpts(bg) };
@@ -1721,21 +1816,34 @@
     const add = iconBtn("plus", "채우기 추가", () => { set("#3a3a4a", true); renderRight(); });
     const sec = section(title, { empty: !bg, acts: bg ? null : add });
     if (!bg) return sec;
-    const swFill = h("i", { style: { background: previewCss(bg) } });
-    const val = h("button", { type: "button", class: "val", "aria-haspopup": "dialog", "aria-label": `${title} 편집: ${fillSummary(bg)}` }, fillSummary(bg));
-    const sw = h("button", { type: "button", class: "sw", "aria-hidden": "true", tabindex: "-1" }, swFill);
-    const refresh = () => { const v = get(); swFill.style.background = previewCss(v); val.textContent = fillSummary(v); };
-    const open = () => openFillPopover(val, { title, get, set: (v, c) => { set(v, c); refresh(); } });
-    val.addEventListener("click", open); sw.addEventListener("click", open);
-    sec.append(h("div", { class: "fillrow" }, h("div", { class: "fld" }, sw, val), iconBtn("minus", `${title} 지우기`, () => { set("", true); renderRight(); })));
+    sec.append(fillRow(title, get, set));
     return sec;
+  }
+  function fillRow(title, get, set, text = false, stroke = false) {
+    const swFill = h("i");
+    const val = h("button", { type: "button", class: "val", "aria-haspopup": "dialog" });
+    const sw = h("button", { type: "button", class: "sw", "aria-hidden": "true", tabindex: "-1" }, swFill);
+    const refresh = () => {
+      const v = get(), summary = fillSummary(v) || "기본";
+      swFill.style.background = previewCss(v);
+      val.textContent = text && parseGradient(v) ? summary : (text || stroke ? title + " · " : "") + summary;
+      val.setAttribute("aria-label", title + " 편집: " + summary);
+    };
+    refresh();
+    const open = () => openFillPopover(val, { title, text, stroke, get, set: (v, c) => { set(v, c); refresh(); } });
+    val.addEventListener("click", open); sw.addEventListener("click", open);
+    return h("div", { class: "fillrow" }, h("div", { class: "fld" }, sw, val), iconBtn("minus", `${title} 지우기`, () => { set("", true); renderRight(); }));
   }
 
   let pop = null;
+  // A click that dismisses a color picker closes only that picker, not the
+  // fill popover underneath it.
+  const pickerDismissals = new WeakSet();
   function closePop(refocus) {
     if (!pop) return;
     const a = pop.anchor;
     pop.el.remove();
+    pop.sized?.disconnect();
     document.removeEventListener("pointerdown", pop.outside, true);
     pop = null;
     if (refocus && a && a.isConnected) a.focus();
@@ -1751,17 +1859,23 @@
     el.append(head, body);
     function renderHead() {
       head.innerHTML = "";
-      const items = [["solid", "단색"], ["gradient", "그라데이션"], ["image", "이미지"]];
+      const items = [["solid", "단색"], ["gradient", "그라데이션"]];
+      if (!api.text && !api.stroke) items.push(["image", "이미지"]);
       if (st.tab === "css") items.push(["css", "CSS"]);
-      head.append(tabs("fill", items, st.tab, (t) => { st.tab = t; convert(t); renderHead(); renderBody(); }), iconBtn("x", "닫기", () => closePop(true), { size: 14 }));
+      head.append(tabs("fill", items, st.tab, (t) => { if (t === st.tab) return;
+        if (api.text && t === "gradient" && !api.text("--studio-text-gradient") && ["background", "background-image", "background-clip", "-webkit-text-fill-color"].some(api.text)) {
+          toast("같은 요소의 배경 설정과 겹칩니다. 텍스트 요소를 따로 선택해 주세요.");
+          return;
+        }
+        st.tab = t; convert(t); renderHead(); renderBody(); }), iconBtn("x", "닫기", () => closePop(true), { size: 14 }));
     }
     function convert(t) {
       const cur = api.get(), f = fillInfo(cur);
-      if (t === "solid" && f.kind !== "solid") api.set(f.kind === "gradient" ? f.g.stops[0].c : "#3a3a4a", true);
+      if (t === "solid" && f.kind !== "solid") api.set(api.text ? api.text("color") : f.kind === "gradient" ? f.g.stops[0].c : "#3a3a4a", true);
       if (t === "gradient" && f.kind !== "gradient") {
-        const base = f.kind === "solid" ? cur : palette().accent || "#0d99ff";
+        const base = f.kind === "solid" ? cur : api.text ? palette().text : palette().accent || "#0d99ff";
         const c = parseColor(base) || { hex: "#0d99ff", a: 1 };
-        api.set(gradientCss({ type: "linear", angle: 135, stops: [{ c: withAlpha(c.hex, c.a), p: 0 }, { c: palette().canvas || "#111111", p: 100 }] }), true);
+        api.set(gradientCss({ type: "linear", angle: 135, space: "oklch", stops: [{ c: withAlpha(c.hex, c.a), p: 0 }, { c: api.text ? palette().accent : palette().canvas || "#111111", p: 100 }] }), true);
       }
       if (t === "image" && f.kind !== "image") {
         const img = S.assets.find((a) => a.kind === "image");
@@ -1774,7 +1888,7 @@
       body.innerHTML = "";
       const cur = api.get(), f = fillInfo(cur);
       if (st.tab === "solid") {
-        body.append(colorField(f.kind === "solid" ? cur : "", (v, c) => api.set(v, c), { label: "채우기 색", fk: "fill-solid" }),
+        body.append(colorField(f.kind === "solid" ? cur : "", (v, c) => api.set(v, c), { label: api.text || api.stroke ? api.title : "채우기 색", fk: "fill-solid" }),
           h("p", { class: "hint", style: { margin: "12px 0 6px" } }, "지금 테마의 색"),
           h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap" } }, QUICK_ROLES.map((r) => {
             const c = palette()[r];
@@ -1804,11 +1918,17 @@
       if (!g) { body.append(h("p", { class: "hint" }, "그라데이션을 읽지 못했습니다.")); return; }
       st.stop = clamp(st.stop, 0, g.stops.length - 1);
       const commit = (c) => api.set(gradientCss(g), c);
-      const preview = () => { bar.style.setProperty("--g", `linear-gradient(90deg, ${stopsCss(g)})`); };
+      const preview = () => { bar.style.setProperty("--g", gradientCss({ type: "linear", angle: 90, space: g.space, stops: g.stops })); };
+      const spaces = [["oklch", "OKLCH", null, null, "중간색이 탁해지지 않고 또렷하게 섞여요"],
+        ["", "sRGB", null, null, "CSS 기본 방식이에요. 먼 색끼리는 중간이 탁해질 수 있어요"]];
+      // a method written by hand (oklab, hsl, longer hue...) stays selectable and is kept as is
+      if (g.space && g.space !== "oklch") spaces.push([g.space, "기타", null, null, `직접 쓴 방식이에요: in ${g.space}`]);
       body.append(h("div", { class: "row", style: { marginTop: 0 } },
         radios("그라데이션 종류", [["linear", "선형"], ["radial", "원형"]], g.type, (t) => { g.type = t; commit(true); renderBody(); }),
-        g.type === "linear" ? numField("", g.angle, (v, c) => { const n = parseFloat(v); if (!isNaN(n)) { g.angle = n; commit(c); } }, { icon: "refresh", tip: "각도", unit: "°", step: 1, min: -360, max: 360 }) : null,
-        iconBtn("arrows-exchange", "방향 뒤집기", () => { g.stops.forEach((s) => { s.p = 100 - s.p; }); commit(true); renderBody(); }, { size: 14 })));
+        g.type === "linear" ? numField("", g.angle, (v, c) => { const n = parseFloat(v); if (!isNaN(n)) { g.angle = n; commit(c); } }, { icon: "refresh", tip: "각도", resetValue: 180, unit: "°", step: 1, min: -360, max: 360 }) : null,
+        iconBtn("arrows-exchange", "방향 뒤집기", () => { g.stops.forEach((s) => { s.p = 100 - s.p; }); commit(true); renderBody(); }, { size: 14 })),
+        h("div", { class: "row" }, "색 섞기", h("span", { class: "spacer" }),
+          radios("색 섞는 방식", spaces, g.space, (v) => { g.space = v; commit(true); renderBody(); })));
       const bar = h("div", { class: "gbar", "data-tip": "클릭해서 색 지점 추가" });
       preview();
       g.stops.forEach((s, i) => {
@@ -1839,10 +1959,32 @@
       body.append(bar);
       const s = g.stops[st.stop];
       body.append(h("div", { class: "row" },
-        numField("", Math.round(s.p), (v, c) => { const n = parseFloat(v); if (!isNaN(n)) { s.p = clamp(n, 0, 100); preview(); commit(c); } }, { icon: "adjustments-horizontal", tip: "위치", unit: "%", step: 1, min: 0, max: 100, cls: "alpha" }),
+        numField("", Math.round(s.p), (v, c) => { const n = parseFloat(v); if (!isNaN(n)) { s.p = clamp(n, 0, 100); preview(); commit(c); } }, { icon: "adjustments-horizontal", tip: "위치", resetValue: 0, unit: "%", step: 1, min: 0, max: 100, cls: "alpha" }),
         g.stops.length > 2 ? iconBtn("minus", "이 색 지점 지우기", () => { g.stops.splice(st.stop, 1); st.stop = 0; commit(true); renderBody(); }) : null),
         h("div", { class: "row" }, colorField(s.c, (v, c) => { if (!parseColor(v)) return; s.c = v; preview(); commit(c); if (c) keepFocus(renderBody); }, { label: `색 지점 ${st.stop + 1}` })),
         h("p", { class: "hint" }, "막대를 클릭하면 색 지점이 생겨요. 지점은 드래그하거나 화살표 키로 옮기고, Delete로 지워요."));
+      savedGradients(g);
+    }
+    function savedGradients(g) {
+      const key = "t3ts:savedGradients";
+      let saved = [];
+      try { saved = JSON.parse(localStorage.getItem(key) || "[]").filter(x => typeof x === "string" && parseGradient(x)).slice(0, 24); } catch {}
+      const store = next => {
+        try { localStorage.setItem(key, JSON.stringify(next)); } catch {}
+        if (!next.length) st.removing = false;
+        keepFocus(renderBody);
+      };
+      const current = gradientCss(g);
+      const removing = st.removing && saved.length > 0;
+      body.append(h("div", { class: "row" }, "저장한 그라데이션", h("span", { class: "spacer" }),
+          saved.length ? h("button", { type: "button", class: "btn ghost small", onclick: () => { st.removing = !removing; keepFocus(renderBody); } }, removing ? "완료" : "삭제") : null,
+          iconBtn("plus", "현재 그라데이션 저장", () => store([current, ...saved.filter(x => x !== current)].slice(0, 24)))),
+        h("div", { class: "saved-chips gradients" + (removing ? " removing" : "") }, saved.map((x, i) =>
+          h("button", { type: "button", title: "Shift+클릭으로 삭제", "aria-label": `저장한 그라데이션 ${i + 1}`, style: { background: previewCss(x) },
+            onclick: e => {
+              if (removing || e.shiftKey) return store(saved.filter(y => y !== x));
+              st.stop = 0; api.set(x, true); renderBody();
+            } }))));
     }
     renderHead(); renderBody();
     document.body.append(el);
@@ -1853,8 +1995,13 @@
     el.style.left = (onLeft ? panel.right + 8 : Math.max(8, panel.left - el.offsetWidth - 8)) + "px";
     el.style.top = clamp(ar.top - 48, 8, innerHeight - el.offsetHeight - 8) + "px";
     el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(true); } });
-    const outside = (e) => { if (!e.target.closest(".floating-picker") && !el.contains(e.target) && !anchor.contains(e.target) && !(menuEl && menuEl.contains(e.target))) closePop(false); };
-    pop = { el, anchor, outside };
+    const outside = (e) => { if (!pickerDismissals.has(e) && !e.target.closest(".floating-picker") && !el.contains(e.target) && !anchor.contains(e.target) && !(menuEl && menuEl.contains(e.target))) closePop(false); };
+    // rows added later (a saved gradient, another tab) must not push the bottom off screen
+    const sized = new ResizeObserver(() => {
+      el.style.top = Math.max(8, Math.min(parseFloat(el.style.top) || 8, innerHeight - el.offsetHeight - 8)) + "px";
+    });
+    sized.observe(el);
+    pop = { el, anchor, outside, sized };
     setTimeout(() => document.addEventListener("pointerdown", outside, true));
     const first = el.querySelector("[role=tab][aria-selected=true]");
     if (first) first.focus();
@@ -2002,33 +2149,70 @@
 
   // ---------------------------------------------------------------- inspector
   let installedFamilies;
-  function systemFontPicker() {
-    const box = h("details", { class: "system-fonts" }, h("summary", {}, "설치된 글꼴"));
-    const list = h("div", { class: "font-results" });
-    const filter = h("input", { type: "search", placeholder: "글꼴 이름으로 검색해요", "aria-label": "설치된 글꼴 검색" });
-    const status = h("small", { class: "hint", role: "status" });
-    function draw() {
-      const query = filter.value.trim().toLowerCase();
-      const names = installedFamilies.filter(name => name.toLowerCase().includes(query));
-      status.textContent = names.length ? `${names.length}개 · 이 컴퓨터에 설치된 글꼴만 보여요. 파일에는 이름만 저장해요.` : "일치하는 글꼴이 없어요.";
-      list.replaceChildren(...names.map(name => {
-        const family = `"${name}", system-ui, sans-serif`;
-        return h("button", { type: "button", class: "btn ghost", style: { fontFamily: family }, onclick: () => {
-          setProp("font-family", family, true); renderRight();
-        } }, name);
-      }));
-    }
-    filter.addEventListener("input", draw);
-    box.addEventListener("toggle", async () => {
-      if (!box.open) return;
-      status.textContent = "글꼴을 불러오고 있어요.";
+  function systemFontPicker(fonts, getProp, setProp) {
+    const current = getProp("font-family");
+    const label = fonts.find(([v]) => v === current)?.[1] || current.split(",")[0].replaceAll('"', "");
+    const button = h("button", { type: "button", class: "btn font-trigger", "aria-haspopup": "dialog", "aria-expanded": "false",
+      onclick: () => openPicker(button, "글꼴", current, preview, value => {
+        setProp("font-family", value, true);
+        renderRight();
+      }, renderFrameCss, false, fontPanel)
+    }, ic("typography", 16), h("span", {}, label), ic("chevron-down", 14));
+    function preview(value) {
+      const model = S.model;
       try {
-        installedFamilies ??= (await bridge.fonts()).families.sort((a, b) => a.localeCompare(b, "ko"));
-        draw();
-      } catch { status.textContent = "글꼴을 불러오지 못했습니다. 다시 열어 주세요."; }
-    });
-    box.append(filter, status, list);
-    return box;
+        S.model = structuredClone(model);
+        previewingStyle = true;
+        setProp("font-family", value, false);
+      } finally {
+        S.model = model;
+        previewingStyle = false;
+      }
+    }
+    function fontPanel(panel, initial, show, cancel, _, apply) {
+      panel.classList.add("system-fonts");
+      const search = h("input", { type: "search", placeholder: "글꼴 검색", "aria-label": "설치된 글꼴 검색" });
+      const status = h("small", { role: "status" });
+      const list = h("div", { class: "font-results" });
+      panel.append(h("div", { class: "row" }, h("strong"), h("span", { class: "spacer" }), iconBtn("x", "닫기", cancel)),
+        search, status, list, h("small", {}, "한글이 없는 글꼴은 한글만 다른 글꼴로 보여요."));
+      let index = -1, rows = [];
+      function highlight(i) {
+        if (!rows[i] || i === index) return;
+        rows[index]?.classList.remove("hot");
+        index = i;
+        rows[i].classList.add("hot");
+        show(rows[i].value);
+      }
+      function draw() {
+        index = -1;
+        const query = search.value.trim().toLowerCase();
+        const options = [...fonts, ...(installedFamilies || []).map(n => ['"' + n + '", system-ui, sans-serif', n])];
+        rows = options.filter(([, n]) => n.toLowerCase().includes(query)).map(([value, name], i) => {
+          const row = h("button", { class: "btn ghost", type: "button", value, title: name,
+            "aria-pressed": String(value === initial), onpointermove: () => highlight(i),
+            onclick: () => { highlight(i); apply(); } },
+            h("span", {}, name), h("span", { style: { fontFamily: value || "system-ui" } }, "가나다 Aa"));
+          return row;
+        });
+        list.replaceChildren(...rows);
+        list.scrollTop = 0;
+        status.textContent = installedFamilies ? (rows.length ? rows.length + "개 · 클릭해서 적용해요" : "일치하는 글꼴이 없어요.") : "글꼴을 불러오고 있어요.";
+      }
+      search.oninput = () => { show(initial); draw(); };
+      search.onkeydown = e => {
+        if (!["ArrowDown", "ArrowUp"].includes(e.key) || !rows.length) return;
+        e.preventDefault();
+        highlight(clamp(index + (e.key === "ArrowDown" ? 1 : -1), 0, rows.length - 1));
+        rows[index].scrollIntoView({ block: "nearest" });
+      };
+      draw();
+      if (!installedFamilies) bridge.fonts().then(({ families }) => {
+        installedFamilies = families.sort((a, b) => a.localeCompare(b, "ko"));
+        if (panel.isConnected) draw();
+      }).catch(() => { status.textContent = "설치된 글꼴을 불러오지 못했습니다."; });
+    }
+    return button;
   }
 
   function selectorSection(base, current) {
@@ -2129,28 +2313,68 @@
         parents.length ? iconBtn("chevron-up", `한 단계 위 선택: ${LABEL[parents[0].sel] || parents[0].sel}`, () => select(parents[0].sel, parents[0].el), { kbd: "Shift+Enter", size: 14 }) : null,
         iconBtn("focus-2", "선택한 요소로 확대", zoomToSelection, { kbd: "Shift+2", size: 14 }),
         iconBtn("code", cur ? "이 요소의 코드 보기" : "이 요소에 준 스타일이 아직 없어요", () => codeOfRule(cur), { disabled: !cur, size: 14 }),
-        iconBtn("trash", "이 요소에 준 스타일 지우기", () => { S.model.rules = S.model.rules.filter((x) => x !== cur); changed(true); renderRight(); }, { disabled: !cur, size: 14 })),
+        iconBtn("trash", "이 요소에 준 스타일 지우기", () => {
+          S.model.rules = S.model.rules.filter((x) => x !== cur && !(x.mode === S.selMode && linkedRule(s, x)));
+          changed(true); renderRight();
+        }, { disabled: !cur && !S.model.rules.some(x => x.mode === S.selMode && linkedRule(s, x)), size: 14 })),
       h("div", { class: "sel-sel" }, s),
       radios("적용할 모드", [["all", "모든 모드"], ["dark", "다크만"], ["light", "라이트만"]].map(([v, l]) => [v, l, null, count(v) ? h("span", { class: "muted" }, ` ${count(v)}`) : null]), S.selMode, (v) => { S.selMode = v; persist(); renderRight(); }, { full: true })));
 
     b.append(selectorSection(s, cur));
     const composer = COMPOSER;
-    if (s === "[data-chat-composer-form]" || s === ".composer-tiptap") {
+    if (s === "[data-chat-composer-form]" || s === PROMPT_TEXT || s === PROMPT_HINT) {
       b.append(section("입력창 외곽선", {}, h("button", { class: "btn", onclick: () => select(composer, fdoc?.querySelector(composer)) }, "입력창 카드의 테두리·둥글기 편집")));
     }
+    const placement = "--studio-stroke-position";
+    const positionControl = (label, current, change) => radios(label,
+      [["inside", "내부"], ["center", "중간"], ["outside", "외부"]], current || "inside",
+      value => { change(value); renderRight(); }, { full: true });
     if (s === composer) {
       const edge = COMPOSER_EDGE;
       const read = p => getPropOn(edge, S.selMode, p);
-      const write = (p, value, commit) => setPropOn(edge, S.selMode, p, value, commit);
-      b.append(section("입력창 외곽선", { acts: iconBtn("refresh", "외곽선 초기화", () => {
-        for (const p of ["border-color", "border-width", "border-style"]) write(p, "", true);
+      const edgeColor = (value, commit) => {
+        const gradient = !!parseGradient(value);
+        if (gradient || read("mask") === strokeMask) {
+          for (const [key, v] of [["background-image", value], ["mask", strokeMask], ["mask-composite", "exclude"]])
+            setPropOn(edge, S.selMode, key, gradient ? v : "", false);
+        }
+        setPropOn(edge, S.selMode, "border-color", gradient ? "transparent" : value, commit);
+      };
+      // The absolute outline doesn't participate in layout. Reserve its inward
+      // portion on the inner surface, preserving the host's own padding.
+      const syncSpace = commit => {
+        const pos = read(placement);
+        const width = read("border-width");
+        const space = width && pos !== "outside" && read("border-style") !== "none"
+          ? `max(1px, calc(${width} * ${pos === "center" ? 0.5 : 1}))` : "";
+        const auto = getPropOn(COMPOSER_SPACE, S.selMode, "--studio-edge-space");
+        const padding = getPropOn(COMPOSER_SPACE, S.selMode, "padding");
+        if (padding && padding !== "var(--studio-edge-space)") return;
+        if (!space && !auto) return;
+        setPropOn(COMPOSER_SPACE, S.selMode, "--studio-edge-space", space, false);
+        setPropOn(COMPOSER_SPACE, S.selMode, "padding", space ? "var(--studio-edge-space)" : "", commit);
+      };
+      const write = (p, value, commit) => {
+        setPropOn(edge, S.selMode, p, value, commit);
+        if ([placement, "border-width", "border-style"].includes(p)) syncSpace(commit);
+        if (p !== placement && (p !== "border-width" || !read(placement))) return;
+        const pos = read(placement);
+        const width = read("border-width") || "1px";
+        setPropOn(edge, S.selMode, "inset", pos ? `calc(${width} * ${pos === "center" ? -0.5 : -1})` : "", commit);
+      };
+      b.append(section("입력창 외곽선", { cls: "stack", acts: iconBtn("refresh", "외곽선 초기화", () => {
+        edgeColor("", true);
+        for (const p of ["border-width", "border-style", placement]) write(p, "", true);
         renderRight();
       }) },
-        colorField(read("border-color"), (v, c) => write("border-color", v, c), { label: "외곽선 색", placeholder: palette().input }),
+        fillRow("외곽선 색", () => read("background-image") || read("border-color"), edgeColor, false, true),
         h("div", { class: "grid2" },
           numField("W", num(read("border-width")), (v, c) => write("border-width", px(v), c), { tip: "외곽선 두께", min: 0, unit: "px", placeholder: "기본" }),
           selectField("외곽선 모양", read("border-style"), [["", "기본"], ["solid", "실선"], ["dashed", "점선"], ["none", "없음"]], v => write("border-style", v, true))),
-        h("p", { class: "hint" }, "실제로 보이는 입력창 선이에요. 모서리는 레이어에서 바꿔요.")));
+        positionControl("외곽선 위치", read(placement), v => write(placement, v === "inside" ? "" : v, true)),
+        read("border-width") && !read(placement) && !getPropOn(COMPOSER_SPACE, S.selMode, "padding")
+          ? h("button", { class: "btn", onclick: () => { syncSpace(true); renderRight(); } }, "기존 외곽선에 맞춰 안쪽 여백 조정") : null,
+        h("p", { class: "hint" }, "모서리 둥글기는 레이어에서 바꿔요.")));
     }
 
 
@@ -2173,7 +2397,9 @@
     function layerFields(opacity) {
       const rad = getProp("border-radius");
       function radius(v, c) {
-        if (s === COMPOSER && !rule()?.target) setPropOn(COMPOSER_INNER, S.selMode, "border-radius", v, false);
+        if (s === COMPOSER && !rule()?.target) {
+          for (const part of [COMPOSER_INNER, COMPOSER_GLASS]) setPropOn(part, S.selMode, "border-radius", v, false);
+        }
         setProp("border-radius", v, c);
       }
       const g = sidesBox("radius", {
@@ -2222,8 +2448,8 @@
       renderRight();
     }) },
       h("div", { class: "grid2" },
-        numField("W", num(getProp("width")), (v, c) => setProp("width", px(v), c), { tip: "너비", step: 1, min: 0, placeholder: "자동" }),
-        numField("H", num(getProp("height")), (v, c) => setProp("height", px(v), c), { tip: "높이", step: 1, min: 0, placeholder: "자동" })),
+        numField("W", num(getProp("width")), (v, c) => setProp("width", px(v), c), { tip: "너비", step: 1, min: 0, unit: "px", placeholder: "자동" }),
+        numField("H", num(getProp("height")), (v, c) => setProp("height", px(v), c), { tip: "높이", step: 1, min: 0, unit: "px", placeholder: "자동" })),
       ...(padBox ? padBox.block() : [h("div", { class: "row" }, textField("", pad, (v, c) => setProp("padding", pxList(v), c), { icon: "box-padding", code: true, aria: "안쪽 여백 (padding 값)" }))]),
       ...(marBox ? marBox.block() : []),
       alignRow()));
@@ -2261,20 +2487,72 @@
     }
 
     // fill
-    b.append(fillSection("채우기", () => getProp("background"), (v, c) => setProp("background", v, c)));
+    const gradientKey = "--studio-text-gradient";
+    b.append(fillSection("채우기", () => getProp("background"), (v, c) => {
+      if (v && getProp(gradientKey)) return toast("글자 그라데이션을 지우거나 상위 요소에 배경을 지정해 주세요.");
+      setProp("background", v, c);
+    }));
 
     // stroke
-    const bd = getProp("border");
+    const pos = getProp(placement);
+    const bd = getProp(pos ? "outline" : "border");
+    const ring = strokeLayer(s);
+    const ringKey = "--studio-stroke-gradient";
+    const readRing = () => getPropOn(ring, S.selMode, ringKey);
+    function paintRing(value, width, position) {
+      if (!value && !readRing()) return;
+      // The containing block starts inside the transparent border for inside strokes.
+      const node = pickedEl();
+      const clipped = node && ["hidden", "clip"].includes(fdoc.defaultView.getComputedStyle(node).overflow);
+      const offset = position === "center" ? -width / 2 : !clipped || position === "outside" ? -width : 0;
+      if (value && !readRing() && node && fdoc.defaultView.getComputedStyle(node).position === "static" && !getProp("position")) {
+        setProp("--studio-ring-anchor", "1", false);
+        setProp("position", "relative", false);
+      } else if (!value && getProp("--studio-ring-anchor")) {
+        if (getProp("position") === "relative") setProp("position", "", false);
+        setProp("--studio-ring-anchor", "", false);
+      }
+      const props = { [ringKey]: value, content: '""', position: "absolute", "pointer-events": "none",
+        inset: offset + "px", "box-sizing": "border-box", "border-radius": "inherit",
+        border: width + "px solid transparent", "background-image": "var(--studio-stroke-gradient)",
+        mask: strokeMask, "mask-composite": "exclude" };
+      for (const [p, v] of Object.entries(props)) setPropOn(ring, S.selMode, p, value ? v : "", false);
+    }
+    function writeStroke(value, position, commit) {
+      const outer = value && position && position !== "inside";
+      if (outer && !pos && ["outline", "outline-offset", "outline-width", "outline-style", "outline-color"].some(getProp)) {
+        toast("기존 outline 설정을 지운 뒤 위치를 변경해 주세요.");
+        return;
+      }
+      if (outer || pos) {
+        setProp(placement, outer ? position : "", false);
+        setProp("outline", outer ? value : "", false);
+        setProp("outline-offset", outer ? (position === "center" ? -parseFloat(value) / 2 : 0) + "px" : "", false);
+      }
+      if (readRing()) paintRing(value ? readRing() : "", parseFloat(value) || 0, position);
+      setProp("border", outer ? "0" : value, commit);
+    }
     const bm = bd.match(/^([\d.]+)px\s+(solid|dashed|dotted|double)\s+(.+)$/);
-    const stroke = section(s === COMPOSER ? "추가 테두리" : "테두리", { empty: !bd, acts: bd ? null : iconBtn("plus", "테두리 추가", () => { setProp("border", "1px solid #ffffff26", true); renderRight(); }) });
+    const stroke = section(s === COMPOSER ? "추가 테두리" : "테두리", { empty: !bd, cls: "stack", acts: bd ? null : iconBtn("plus", "테두리 추가", () => { setProp("border", "1px solid #ffffff26", true); renderRight(); }) });
     if (bd && bm) {
       let [, bw, bs, bc] = bm;
-      const put = (c) => setProp("border", `${bw || 0}px ${bs} ${bc || "currentColor"}`, c);
-      stroke.append(colorField(bc, (v, c) => { bc = v; put(c); }, { label: "테두리 색" }),
+      const put = (c) => writeStroke(`${bw || 0}px ${bs} ${bc || "currentColor"}`, pos, c);
+      const node = pickedEl();
+      const canRing = readRing() || (s !== COMPOSER && !rule()?.target && node && !node.matches("input,img,textarea,select,svg") &&
+        !s.includes("::") && !rule(ring) && ["none", "normal"].includes(fdoc.defaultView.getComputedStyle(node, "::after").content));
+      const color = (v, c) => {
+        const gradient = !!parseGradient(v);
+        if (gradient || readRing()) paintRing(gradient ? v : "", +bw, pos);
+        bc = gradient ? "transparent" : v;
+        put(c);
+      };
+      stroke.append(canRing ? fillRow("테두리 색", () => readRing() || bc, color, false, true)
+        : colorField(bc, color, { label: "테두리 색" }),
         h("div", { class: "row" },
           numField("", bw, (v, c) => { bw = num(v) || "0"; put(c); }, { icon: "border-corners", tip: "두께", unit: "px", step: 1, min: 0 }),
           selectField("선 모양", bs, [["solid", "실선"], ["dashed", "파선"], ["dotted", "점선"], ["double", "이중선"]], (v) => { bs = v; put(true); }),
-          iconBtn("minus", "테두리 지우기", () => { setProp("border", "", true); renderRight(); })));
+          iconBtn("minus", "테두리 지우기", () => { writeStroke("", pos, true); renderRight(); })),
+        positionControl("테두리 위치", pos, v => writeStroke(getProp(pos ? "outline" : "border"), v, true)));
     } else if (bd) stroke.append(h("div", { class: "row" }, textField("", bd, (v, c) => setProp("border", v, c), { code: true, aria: "border 값" }), iconBtn("minus", "테두리 지우기", () => { setProp("border", "", true); renderRight(); })));
     if (s !== COMPOSER || bd) b.append(stroke);
     {
@@ -2285,7 +2563,7 @@
             const r = rule(sel);
             if (!r) continue;
             r.props.forEach(([p], i) => {
-              if (layoutProps.test(p) || /^border/.test(p)) {
+              if (layoutProps.test(p) || /^(border|outline)/.test(p)) {
                 (r.priority ||= [])[i] = priority;
                 found = true;
               }
@@ -2299,18 +2577,60 @@
         h("p", { class: "hint" }, "상위 요소의 잘림이나 공간 제한은 해당 상위 요소에서 조정해요. 속성별 설정에서 해제할 수 있어요.")));
     }
 
-    // text
-    const fonts = [["", "기본 글꼴"], ...S.model.fonts.map((f) => [`"${f.family}", system-ui, sans-serif`, `${f.family} (에셋)`]),
-      ...["Pretendard", "Inter", "Segoe UI", "Malgun Gothic", "Noto Sans KR", "JetBrains Mono", "D2Coding", "Cascadia Code"].map((f) => [`"${f}", system-ui, sans-serif`, f])];
-    b.append(section("텍스트", {},
-      colorField(getProp("color"), (v, c) => setProp("color", v, c), { label: "글자색", placeholder: "" }),
-      systemFontPicker(),
-      h("div", { class: "row" }, selectField("글꼴", getProp("font-family"), fonts, (v) => setProp("font-family", v, true), { icon: "typography" })),
-      h("div", { class: "grid2", style: { marginTop: "8px" } },
-        selectField("굵기", getProp("font-weight"), [["", "기본 굵기"], ["300", "Light 300"], ["400", "Regular 400"], ["500", "Medium 500"], ["600", "Semibold 600"], ["700", "Bold 700"], ["800", "Extra 800"]], (v) => setProp("font-weight", v, true)),
-        numField("", num(getProp("font-size")), (v, c) => setProp("font-size", px(v), c), { icon: "letter-case", tip: "글자 크기", unit: "px", step: 1, min: 6, placeholder: "기본", base: 13 }),
-        numField("", num(getProp("line-height")), (v, c) => setProp("line-height", v, c), { icon: "line-height", tip: "줄 간격", step: 0.05, min: 0.5, placeholder: "기본", base: 1.5 }),
-        numField("", num(getProp("letter-spacing")), (v, c) => setProp("letter-spacing", px(v), c), { icon: "letter-spacing", tip: "자간", unit: "px", step: 0.1, placeholder: "0" }))));
+    function textSection(target, from) {
+      const hint = target === PROMPT_HINT;
+      // Text values that older themes kept on the container still show here. The first
+      // change moves all of them to the text element, where T3's own text classes can't win.
+      const legacyKeys = from ? ["color", "font-family", "font-size", "font-weight", "line-height", "letter-spacing"] : [];
+      const getProp = p => getPropOn(target, S.selMode, p) || (legacyKeys.includes(p) ? getPropOn(from, S.selMode, p) : "");
+      const setProp = (p, v, commit) => {
+        for (const key of legacyKeys) {
+          const old = getPropOn(from, S.selMode, key);
+          if (!old) continue;
+          setPropOn(from, S.selMode, key, "", false);
+          if (key !== p && !getPropOn(target, S.selMode, key)) setPropOn(target, S.selMode, key, old, false);
+        }
+        setPropOn(target, S.selMode, p, v, commit);
+      };
+      const reset = hint ? iconBtn("refresh", "안내 문구 스타일 초기화", () => {
+        const keys = ["color", "font-family", "font-size", "font-weight", "line-height", "letter-spacing", "opacity"];
+        if (getProp(gradientKey)) keys.push(gradientKey, "background-image", "background-clip", "-webkit-text-fill-color");
+        for (const key of keys) if (getProp(key)) setProp(key, "", true);
+        renderRight();
+      }) : null;
+      // Keep the original solid color as the fallback when the gradient is removed.
+      const textFill = fillRow(hint ? "안내 문구 색" : "글자색", () => getProp(gradientKey) || getProp("color"), (value, commit) => {
+        if (parseGradient(value)) {
+          if (!getProp(gradientKey)) {
+            setProp("background-image", "var(--studio-text-gradient)", false);
+            setProp("background-clip", "text", false);
+            setProp("-webkit-text-fill-color", "transparent", false);
+          }
+          setProp(gradientKey, value, commit);
+        } else if (getProp(gradientKey)) {
+          for (const p of [gradientKey, "background-image", "background-clip"]) setProp(p, "", false);
+          setProp("-webkit-text-fill-color", "", commit);
+        } else {
+          setProp("color", value, commit);
+        }
+      }, getProp);
+      const fonts = [["", hint ? "입력한 글과 같은 글꼴" : "기본 글꼴"], ...S.model.fonts.map((f) => [`"${f.family}", system-ui, sans-serif`, `${f.family} (에셋)`]),
+      ];
+      b.append(section(hint ? "안내 문구" : target === PROMPT_TEXT ? "입력한 글" : "텍스트", { acts: reset, cls: "stack" },
+        hint ? h("p", { class: "hint" }, "글꼴, 위치, 너비, 여백은 입력한 글을 따라가요.") : null,
+        textFill,
+        hint ? numField("", getProp("opacity") === "" ? "" : Math.round(Number(getProp("opacity")) * 100),
+          (v, c) => setProp("opacity", v === "" ? "" : String(clamp(parseFloat(v) || 0, 0, 100) / 100), c),
+          { icon: "droplet", tip: "안내 문구 불투명도", unit: "%", step: 1, min: 0, max: 100, base: 100, placeholder: "100" }) : null,
+        systemFontPicker(fonts, getProp, setProp),
+        h("div", { class: "grid2" },
+          selectField("굵기", getProp("font-weight"), [["", hint ? "같은 굵기" : "기본 굵기"], ["300", "Light 300"], ["400", "Regular 400"], ["500", "Medium 500"], ["600", "Semibold 600"], ["700", "Bold 700"], ["800", "Extra 800"]], (v) => setProp("font-weight", v, true)),
+          numField("", num(getProp("font-size")), (v, c) => setProp("font-size", px(v), c), { icon: "letter-case", tip: "글자 크기", unit: "px", step: 1, min: 6, placeholder: hint ? "동일" : "기본", base: 13 }),
+          numField("", num(getProp("line-height")), (v, c) => setProp("line-height", v, c), { icon: "line-height", tip: "줄 간격", step: 0.05, min: 0.5, placeholder: hint ? "동일" : "기본", base: 1.5 }),
+          numField("", num(getProp("letter-spacing")), (v, c) => setProp("letter-spacing", px(v), c), { icon: "letter-spacing", tip: "자간", unit: "px", step: 0.1, placeholder: hint ? "동일" : "0" }))));
+    }
+    textSection(TEXT_IN[s] || s, TEXT_IN[s] ? s : null);
+    if (s === PROMPT_TEXT) textSection(PROMPT_HINT);
 
     // effects
     const sh = getProp("box-shadow");
@@ -2335,7 +2655,7 @@
     } else if (sh) fx.append(h("div", { class: "row" }, textField("", sh, (v, c) => setProp("box-shadow", v, c), { code: true, aria: "box-shadow 값" }), iconBtn("minus", "그림자 지우기", () => { setProp("box-shadow", "", true); renderRight(); })));
     if (hasBlur) {
       fx.append(h("div", { class: "row" },
-        numField("", blur, (v, c) => setProp("backdrop-filter", num(v) ? `blur(${num(v)}px)` : "blur(0px)", c), { icon: "background", tip: "배경 흐림", unit: "px", step: 1, min: 0 }),
+        numField("", blur, (v, c) => setProp("backdrop-filter", num(v) ? `blur(${num(v)}px)` : "", c), { icon: "background", tip: "배경 흐림", unit: "px", step: 1, min: 0 }),
         iconBtn("minus", "배경 흐림 지우기", () => { setProp("backdrop-filter", "", true); renderRight(); })),
         h("p", { class: "hint" }, "반투명한 채우기와 함께 쓰면 유리처럼 보여요."));
     }
@@ -2344,6 +2664,8 @@
     // advanced
     const KNOWN = new Set(["translate", "background", "border", "border-radius", "padding", "width", "height", "color", "font-family", "font-size", "font-weight", "letter-spacing", "line-height", "box-shadow", "backdrop-filter", "opacity", "display", "margin-left", "margin-right", "margin-top", "margin-bottom"]);
     // margins show here only when a value is something the 바깥 여백 fields can't show (calc(), %, var() ...)
+    if (pos) for (const p of [placement, "outline", "outline-offset"]) KNOWN.add(p);
+    if (getProp(gradientKey)) for (const p of [gradientKey, "background-image", "background-clip", "-webkit-text-fill-color"]) KNOWN.add(p);
     const other = ((cur && cur.props) || []).filter(([p]) => !KNOWN.has(p) || (/^margin-/.test(p) && !marBox));
     const adv = h("section", { class: "sec", "aria-label": "기타 CSS 속성" },
       h("div", { class: "sec-h" }, h("h3", {}, h("button", { type: "button", "aria-expanded": String(S.advOpen), "aria-controls": "adv-body", "data-fk": "adv-toggle", onclick: () => { S.advOpen = !S.advOpen; persist(); renderRight(); } },
@@ -2923,7 +3245,7 @@ public:
   }
 
   let activePicker = null;
-  function openColorPicker(anchor, name, initial, preview, commit, revert, noAlpha = false) {
+  function openPicker(anchor, name, initial, preview, commit, revert, noAlpha = false, build = colorPicker) {
     if (activePicker?.anchor === anchor) return activePicker.finish(true, true);
     activePicker?.finish(true);
     const panel = h("div", { class: "color-picker floating-picker", role: "dialog", "aria-label": name });
@@ -2955,11 +3277,12 @@ public:
     const observer = new MutationObserver(() => { if (!anchor.isConnected) finish(false); });
     const size = new ResizeObserver(place);
     activePicker = { panel, anchor, finish };
-    colorPicker(panel, initial, hex => {
+    const font = build !== colorPicker;
+    build(panel, initial, hex => {
       if (!panel.isConnected) return;
       draft = hex;
       preview(hex);
-    }, () => finish(false, true), noAlpha);
+    }, () => finish(false, true), noAlpha, () => finish(true));
     const head = panel.firstChild;
     head.classList.add("picker-head");
     head.querySelector("strong").textContent = name;
@@ -2975,7 +3298,7 @@ public:
       place();
     };
     head.onlostpointercapture = () => { drag = null; };
-    panel.append(h("div", { class: "hint" }, "바깥 클릭 또는 Enter로 적용 · Esc로 취소"));
+    if (!font) panel.append(h("div", { class: "hint" }, "바깥 클릭 또는 Enter로 적용 · Esc로 취소"));
     document.body.append(panel);
     anchor.setAttribute("aria-expanded", "true");
     observer.observe(document.body, { childList: true, subtree: true });
@@ -2985,10 +3308,11 @@ public:
     const outside = e => {
       if (panel.contains(e.target) || anchor.contains(e.target)) return;
       if (panel.contains(document.activeElement)) document.activeElement.blur();
-      finish(true);
+      pickerDismissals.add(e);
+      finish(!font);
     };
     window.addEventListener("pointerdown", outside, capture);
-    if (fdoc) fdoc.addEventListener("pointerdown", () => finish(true), capture);
+    if (fdoc) fdoc.addEventListener("pointerdown", () => finish(!font), capture);
     window.addEventListener("keydown", e => {
       if (e.isComposing) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z"
@@ -3001,10 +3325,11 @@ public:
       if (e.key !== "Escape" && e.key !== "Enter") return;
       if (e.key === "Enter" && e.target.closest("button,select")) return;
       e.stopPropagation(); e.preventDefault();
+      if (font && e.key === "Enter") { panel.querySelector(".hot, .font-results button:only-child")?.click(); return; }
       if (e.key === "Enter") document.activeElement.blur();
       finish(e.key === "Enter", true);
     }, capture);
-    panel.querySelector(".sv-plane").focus({ preventScroll: true });
+    panel.querySelector(font ? "input" : ".sv-plane").focus({ preventScroll: true });
   }
   function colorPicker(panel, initial, onPreview, cancel, noAlpha = false) {
     let hue = 0, sat = 0, brightness = 1, alpha = 255, hex = initial;
@@ -3117,7 +3442,8 @@ public:
     }
     panel.append(h("div", { class: "row" }, h("strong", {}, "단색"), h("span", { class: "spacer" }), iconBtn("x", "닫기", cancel)),
       plane, h("div", { class: "picker-bars" }, eye, hueBar, h("div", { class: "alpha-track" }, opacity)),
-      h("div", { class: "picker-model" }, model, fields, percent, "%"),
+      h("div", { class: "picker-model" }, model, fields, percent,
+        fieldReset(percent, { unit: "%", resetValue: 100 }, () => { alpha = 255; draw(); })),
       h("div", { class: "row" }, "저장한 색", h("span", { class: "spacer" }), manage, iconBtn("plus", "현재 색 저장", () => save([hex, ...saved.filter(c => c !== hex)].slice(0, 24)))), palette);
     if (noAlpha) {
       opacity.parentElement.remove();
@@ -3231,7 +3557,7 @@ public:
       const color = h("input", { class: "code", value: initial, spellcheck: "false", "aria-label": tokens[key] + " 색상" });
       const chip = h("button", { type: "button", class: "syntax-chip", "aria-label": tokens[key] + " 색 선택",
         "aria-expanded": "false", "aria-haspopup": "dialog", style: { backgroundColor: initial },
-        onclick: () => openColorPicker(chip, tokens[key], color.value, preview,
+        onclick: () => openPicker(chip, tokens[key], color.value, preview,
           hex => { initial = hex; update(key, { color: hex }, false); }, () => preview(initial)) });
       function preview(hex) {
         chip.style.backgroundColor = hex;

@@ -105,6 +105,15 @@ static FN_COLOR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?i-u:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)$").unwrap()
 });
 static WORD_COLOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-zA-Z]+$").unwrap());
+/// Layout properties the prompt placeholder copies from the prompt text (PROMPT_SHARED in designer.js).
+static PROMPT_SHARED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:translate|transform|scale|rotate|position|top|right|bottom|left|inset(?:-.+)?|(?:min-|max-)?width|margin(?:-.+)?|padding(?:-.+)?|box-sizing)$").unwrap()
+});
+static PROMPT_V_MARGIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^margin-(?:top|bottom|block(?:-start|-end)?)$").unwrap());
+static PROMPT_H_MARGIN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^margin(?:-(?:left|right|inline(?:-start|-end)?))?$").unwrap());
+static AUTO_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bauto\b").unwrap());
+const PROMPT_PLACEHOLDER: &str = r#":where([data-slot="composer-host"]) .text-placeholder"#;
 static BLOCKED: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     vec![
         (
@@ -812,6 +821,59 @@ pub fn build(parsed: &Parsed, base_dir: Option<&Path>) -> Built {
     if let Some(syntax) = &parsed.syntax {
         css = syntax_css(syntax) + &css;
     }
+    // Match promptProofingCss in the preview, including unedited older themes.
+    for r in &parsed.rules {
+        if r.sel != ".composer-tiptap" || r.target.is_some() || !r.props.iter().any(|(p, _)| p == "--studio-text-gradient") {
+            continue;
+        }
+        for selector in [
+            ".composer-tiptap p",
+            ".composer-tiptap :where(*)::spelling-error, .composer-tiptap::spelling-error",
+            ".composer-tiptap :where(*)::grammar-error, .composer-tiptap::grammar-error",
+        ] {
+            css.push('\n');
+            css.push_str(&super::model::prefix_selector(selector, &r.mode));
+            css.push_str(" { color: transparent !important; caret-color: var(--foreground, CanvasText); }");
+        }
+    }
+    // Match promptLayoutCss in the preview: the placeholder shares the prompt text's grid cell, so
+    // it gets the text's -m-1 p-1 box once and then the text's position, width and spacing per mode.
+    // The text is a block in a block and the placeholder a grid item, so auto margins are adjusted.
+    let copies: Vec<(&str, Vec<(String, String)>)> = parsed
+        .rules
+        .iter()
+        .filter(|r| r.sel == ".composer-tiptap" && r.target.is_none())
+        .filter_map(|r| {
+            let mut shared: Vec<(String, String)> = r
+                .props
+                .iter()
+                .map(|(p, v)| (p.clone(), js_trim(v).to_string()))
+                .filter(|(p, v)| PROMPT_SHARED.is_match(p) && !v.is_empty())
+                .map(|(p, v)| {
+                    let v = if v == "auto" && PROMPT_V_MARGIN.is_match(&p) { "0px".to_string() } else { v };
+                    (p, v)
+                })
+                .collect();
+            if shared.iter().any(|(p, v)| PROMPT_H_MARGIN.is_match(p) && AUTO_WORD.is_match(v)) && !shared.iter().any(|(p, _)| p == "width") {
+                shared.push(("width".into(), "100%".into()));
+            }
+            (!shared.is_empty()).then_some((r.mode.as_str(), shared))
+        })
+        .collect();
+    if !copies.is_empty() {
+        css.push('\n');
+        css.push_str(PROMPT_PLACEHOLDER);
+        css.push_str(" { margin: calc(var(--spacing) * -1); padding: var(--spacing); }");
+        for (mode, shared) in copies {
+            css.push('\n');
+            css.push_str(&super::model::prefix_selector(PROMPT_PLACEHOLDER, mode));
+            css.push_str(" {");
+            for (p, v) in shared {
+                css.push_str(&format!(" {p}: {v};"));
+            }
+            css.push_str(" }");
+        }
+    }
     let css_chars = utf16_len(&css);
     let asset_chars: usize = assets.iter().map(|a| a.chars).sum();
     if css_chars > d.limits.css_chars {
@@ -1013,6 +1075,59 @@ pub fn from_json(json: &str, fallback_id: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prompt_marks_follow_gradient_mode_without_editing_source() {
+        let mut m = to_model(&parse_editor(&template("demo", "Demo", "dark", true, true)));
+        m.rules[0].sel = ".composer-tiptap".into();
+        m.rules[0].mode = "dark".into();
+        m.rules[0].props.push(("--studio-text-gradient".into(), "linear-gradient(red,blue)".into()));
+        let src = serialize(&m);
+        assert!(!src.contains("::spelling-error"));
+        let built = build(&parse_editor(&src), None);
+        let css = built.theme["css"].as_str().unwrap();
+        assert!(css.contains(".dark .composer-tiptap::spelling-error"));
+        assert!(css.contains(".dark .composer-tiptap::grammar-error"));
+    }
+
+    #[test]
+    fn placeholder_follows_prompt_layout_without_editing_source() {
+        let mut m = to_model(&parse_editor(&template("demo", "Demo", "dark", true, true)));
+        let placeholder = PROMPT_PLACEHOLDER;
+        let base = format!("\n{placeholder} {{ margin: calc(var(--spacing) * -1); padding: var(--spacing); }}");
+        let rule = |mode: &str, props: &[(&str, &str)]| Rule {
+            sel: ".composer-tiptap".into(),
+            mode: mode.into(),
+            props: props.iter().map(|(p, v)| (p.to_string(), v.to_string())).collect(),
+            ..Rule::default()
+        };
+        m.rules = vec![rule("all", &[("color", "red")])];
+        let built = build(&parse_editor(&serialize(&m)), None);
+        assert!(!built.theme["css"].as_str().unwrap().contains(placeholder));
+
+        // heights stay with the text; an !important on the text is not copied
+        m.rules = vec![rule("light", &[("color", "red"), ("translate", "0px 86px"), ("padding-left", "12px"), ("height", "0px")])];
+        m.rules[0].priority = vec![None, None, Some(true), Some(true)];
+        let src = serialize(&m);
+        assert!(!src.contains(".text-placeholder"));
+        let built = build(&parse_editor(&src), None);
+        let css = built.theme["css"].as_str().unwrap();
+        assert!(css.ends_with(&format!("{base}\n:root:not(.dark) {placeholder} {{ translate: 0px 86px; padding-left: 12px; }}")));
+        assert_eq!(built.stats.css_chars, utf16_len(css));
+
+        // the box is written once, so a mode's own rule can't undo another mode's spacing;
+        // auto margins act like they do on the text (a block in a block)
+        m.rules = vec![
+            rule("all", &[("padding", "20px"), ("margin-left", "auto"), ("margin-right", "auto"), ("margin-top", "auto")]),
+            rule("dark", &[("translate", "0px 10px")]),
+        ];
+        let built = build(&parse_editor(&serialize(&m)), None);
+        let css = built.theme["css"].as_str().unwrap();
+        assert!(css.ends_with(&format!(
+            "{base}\n{placeholder} {{ padding: 20px; margin-left: auto; margin-right: auto; margin-top: 0px; width: 100%; }}\n.dark {placeholder} {{ translate: 0px 10px; }}"
+        )));
+        assert_eq!(css.matches("var(--spacing)").count(), 2);
+    }
 
     #[test]
     fn editor_preserves_priorities_and_selector_origin() {

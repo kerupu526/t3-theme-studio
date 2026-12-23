@@ -49,7 +49,8 @@
   [data-chat-composer-form] { flex: none; padding: 8px 24px 16px; }
   [data-slot="composer-host"] { position: relative; max-width: 720px; margin: 0 auto; background: var(--surface-raised); border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   [data-slot="composer-host"]::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--input); border-radius: inherit; pointer-events: none; }
-  .composer-tiptap { color: var(--placeholder); min-height: 22px; }
+  .composer-tiptap { min-height: 22px; }
+  .text-placeholder { color: var(--placeholder); }
   .composer-row { display: flex; align-items: center; gap: 10px; color: var(--icon-muted); font-size: 12px; }
   .composer-row .send { margin-left: auto; width: 28px; height: 28px; border-radius: 999px; border: 0; background: var(--primary); color: var(--primary-foreground); display: grid; place-items: center; }
   [data-slot="button"] { border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground); border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12px; }
@@ -107,8 +108,10 @@
         </div>
       </div></div>
       <form data-chat-composer-form><div data-slot="composer-host">
-        <div class="composer-tiptap">무엇이든 물어보세요. @ 파일, $ 스킬, / 명령</div>
-        <div class="composer-row"><svg class="lucide" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>4 Neon High<button class="send" type="button"><svg class="lucide" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <div data-chat-composer-main-surface style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:grid"><div class="composer-tiptap" style="grid-area:1/1"></div><div class="text-placeholder" style="grid-area:1/1;pointer-events:none">무엇이든 물어보세요. @ 파일, $ 스킬, / 명령</div></div>
+        <div class="composer-row"><svg class="lucide" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>4 Neon High<button class="send" type="submit"><svg class="lucide" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        </div>
       </div></form>
       <div data-thread-terminal-drawer>PS C:\ras-bot&gt; npm run <span class="sel">dev</span><span class="cur">&nbsp;</span><br><span style="opacity:.7">ready in 312ms</span></div>
     </div>

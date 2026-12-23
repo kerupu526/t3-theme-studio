@@ -291,6 +291,7 @@
   function nowBlock() {
     const H = S.home;
     if (!H) return null;
+    if (CFG.isolated) return h("div", { class: "now" }, "격리 테스트 · T3 Code 적용 꺼짐");
     const id = H.active;
     const t = id && H.installed.find((x) => x.id === id);
     return h("div", { class: "now" },
@@ -395,7 +396,7 @@
     if (x.kind === "installed") {
       return openMenu(px, py, [
         ["pencil", x.source ? "열기" : "가져와서 편집", () => editInstalled(x)],
-        x.id !== S.home.active ? ["rocket", "T3 Code에 적용", () => applyTheme(x)] : null,
+        !CFG.isolated && x.id !== S.home.active ? ["rocket", "T3 Code에 적용", () => applyTheme(x)] : null,
         D.reveal ? "-" : null,
         D.reveal ? ["folder-search", "폴더에서 보기", () => api("POST", "/api/reveal", { file: x.file }).catch(fail)] : null,
       ], returnFocus);
