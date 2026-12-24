@@ -67,6 +67,13 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> std::io::Result<()> {
 /// disk or a crash can't leave a cut-off theme.
 pub fn replace_file(file: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind, Write};
+    let resolved;
+    let file = if file.is_symlink() {
+        resolved = fs::canonicalize(file)?;
+        resolved.as_path()
+    } else {
+        file
+    };
     let old = fs::metadata(file).ok();
     // a rename could get past a read-only flag that a plain write respects
     if old.as_ref().is_some_and(|m| m.permissions().readonly()) {
@@ -75,8 +82,8 @@ pub fn replace_file(file: &Path, data: &[u8]) -> std::io::Result<()> {
     let mut tmp = file.as_os_str().to_owned();
     tmp.push(format!(".t3studio-{}.tmp", std::process::id()));
     let tmp = PathBuf::from(tmp);
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
     let swap = || {
-        let mut f = fs::File::create(&tmp)?;
         f.write_all(data)?;
         f.sync_all()?;
         drop(f);
