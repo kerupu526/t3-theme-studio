@@ -142,6 +142,8 @@ Areas 1 to 7 in the first screenshot work as follows:
 
 ### Fill with a gradient
 
+New gradients use OKLCH interpolation. To use the previous blending method, choose **sRGB** under **색 섞기** (Color mixing). You can save up to 24 gradients on this device.
+
 Select an element, then click `+` next to **채우기** (Fill) or click the fill row in the right **디자인** (Design) tab.
 
 <img src="docs/images/fill-gradient.png" width="550" alt="Fill popover set to a linear gradient with Solid, Gradient, and Image tabs, angle control, color stop bar, and the Linear gradient row on the right.">
