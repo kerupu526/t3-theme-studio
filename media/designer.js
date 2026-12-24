@@ -43,7 +43,31 @@
       return j;
     };
     const es = new EventSource(`api/events?t=${encodeURIComponent(CFG.token)}`);
-    es.onmessage = (e) => { try { emit(JSON.parse(e.data)); } catch {} };
+    // Another page's edit must not replace input that isn't saved yet. It is left out then, and like anything
+    // missed while the connection was down, recovered by reading the whole state once nothing is waiting here.
+    let opened = false, missed = false, syncing = false, sent = 0;
+    const unsaved = () => tail || failed || dirty;
+    es.onmessage = (e) => {
+      let m;
+      try { m = JSON.parse(e.data); } catch { return; }
+      if ((m.type === "model" || m.type === "text") && m.from !== CLIENT && (syncing || unsaved())) { missed = true; return; }
+      emit(m);
+    };
+    es.onopen = () => { if (opened) resync(); opened = true; };
+    async function resync() {
+      missed = true;
+      if (syncing) return;
+      syncing = true;
+      try {
+        while (missed && !unsaved()) {
+          missed = false;
+          const at = sent;
+          const state = await call("GET", "api/state");
+          if (at !== sent || unsaved()) missed = true; // edited meanwhile: this answer may be older
+          else if (!missed) emit({ ...state, type: "model" });
+        }
+      } catch { missed = true; } finally { syncing = false; }
+    }
     // edits carry this page's id: the server's broadcast of the change names it, so the other pages of the file
     // (the designer, its panel windows) take the new model and this one doesn't apply its own edit twice
     const routes = {
@@ -67,6 +91,7 @@
       const edit = m.type === "update" || m.type === "text";
       const ordered = edit || m.type === "undo" || m.type === "redo" || m.type === "apply";
       const version = edit ? ++revision : revision;
+      if (ordered) sent++;
       if (m.type === "update") m = { ...m, model: structuredClone(m.model) };
       const run = async () => {
         try {
@@ -81,18 +106,19 @@
           if (res && res.type) emit({ ...res, reqId: m.reqId });
         } catch (e) {
           if (edit && version === revision) failed = m;
-          emit({ type: "toast", kind: "err", text: e.message, reqId: m.reqId });
+          emit({ type: "toast", kind: "err", text: e.message, reqId: m.reqId, unsaved: failed === m });
         }
       };
       if (!ordered) return run();
       const task = tail ? tail.then(run) : run();
       tail = task;
-      const clear = () => { if (tail === task) tail = null; };
+      const clear = () => { if (tail === task) { tail = null; if (missed) resync(); } };
       task.then(clear, clear);
       return task;
     }
     return {
       send,
+      failed: () => !!failed,
       async drain() {
         if (!tail && failed) send({ ...failed, reqId: undefined });
         while (tail) await tail;
@@ -398,7 +424,8 @@
     if (previewingStyle) { renderFrameCss(); return; }
     dirty = true;
     renderFrameCss();
-    refreshTab("layers");
+    // a drag edits one value over and over; the tree only shows which elements have styles
+    if (layersKey !== styledKey()) refreshTab("layers");
     setStatus("busy", "반영 중");
     clearTimeout(sendTimer);
     sendTimer = setTimeout(flush, commit ? 30 : 220);
@@ -435,6 +462,8 @@
       await bridge.drain();
     } while (dirty || codeEd?.hasPending());
   }
+  /** Ctrl+S: send what is waiting, and try a failed save again (its error is shown as a toast). */
+  function saveNow() { saveLocal().catch(() => {}); }
   if (EMBED) window.__t3studio = { flush: async () => {
     await saveLocal();
     await savePanels();
@@ -448,7 +477,7 @@
     const errs = (b.diagnostics || []).filter((d) => d.severity === "error");
     if (errs.length) setStatus("err", `오류 ${errs.length}개, 반영 안 됨`);
     else if (b.ok === false) setStatus("err", b.message);
-    else if (!dirty) setStatus("ok", b.live === false ? "작업 파일만 저장" : CFG.isolated ? "테스트 폴더에 저장됨" : "T3 Code와 동기화됨");
+    else if (!dirty && !bridge.failed()) setStatus("ok", b.live === false ? "작업 파일만 저장" : CFG.isolated ? "테스트 폴더에 저장됨" : "T3 Code와 동기화됨");
     refreshTab("assets");
     refreshTab("problems");
     if (codeEd) codeEd.setDiagnostics(b.diagnostics);
@@ -473,12 +502,13 @@
         break;
       case "active":
         S.active = m.active || null; renderTop(); renderBanner();
-        if (m.t3Prefs && JSON.stringify(m.t3Prefs) !== JSON.stringify(S.t3Prefs)) { S.t3Prefs = m.t3Prefs; applyT3Prefs(); requestAnimationFrame(drawOverlays); }
+        if (m.t3Prefs && JSON.stringify(m.t3Prefs) !== JSON.stringify(S.t3Prefs)) { S.t3Prefs = m.t3Prefs; applyT3Prefs(); scheduleOverlays(); }
         break;
       case "model":
         if (dirty) return;
         acceptModel(m.model);
         if (m.assets) S.assets = m.assets;
+        if ("bgUrl" in m) S.bgUrl = m.bgUrl;
         closePop();
         renderFrameCss(); renderAll(); applyBuilt(m.built);
         break;
@@ -495,7 +525,10 @@
         renderDockTabs(); refreshTab("assets"); renderFrameCss(); if (m.built) applyBuilt(m.built);
         break;
       case "bg": S.bgUrl = m.bgUrl || null; renderFrameCss(); refreshTab("assets"); break;
-      case "toast": toast(m.text, m.kind); break;
+      case "toast":
+        toast(m.text, m.kind);
+        if (m.unsaved) setStatus("err", "저장 실패, Ctrl+S로 다시 시도");
+        break;
     }
   });
 
@@ -661,6 +694,7 @@
   /** The user's T3 Code font settings on the preview's <html>, as T3 Code itself sets them. */
   function applyT3Prefs() {
     if (!fdoc || !S.realPreview || !S.t3Prefs) return;
+    grainKey = null;
     const root = fdoc.documentElement, p = S.t3Prefs;
     for (const [k, v] of Object.entries(p.style || {})) v ? root.style.setProperty(k, v) : root.style.removeProperty(k);
     for (const [k, v] of Object.entries(p.attrs || {})) root.setAttribute(k, v);
@@ -674,23 +708,35 @@
     if (!fdoc || !S.model) return;
     const m = mode();
     fdoc.documentElement.classList.toggle("dark", m === "dark");
-    fdoc.getElementById("vars").textContent = M.varsCss(palette(), DATA, S.bgUrl, S.realPreview);
+    setCss("vars", M.varsCss(palette(), DATA, S.bgUrl, S.realPreview));
     // generated rules go last, in the same order theme.rs build() appends them for T3 Code
-    fdoc.getElementById("user").textContent = M.designerCss(S.model) + "\n" + (S.model.raw || "") + "\n" + promptProofingCss() + "\n" + promptLayoutCss();
+    const user = M.designerCss(S.model) + "\n" + (S.model.raw || "") + "\n" + promptProofingCss() + "\n" + promptLayoutCss();
+    setCss("user", user);
     paintSyntaxSample();
-    bakeGrain();
-    requestAnimationFrame(drawOverlays);
+    // Reading the grain recalculates every style in the preview twice, so only when it can have changed, not on
+    // every step of a drag.
+    const key = m + (user.includes("--surface-grain") ? user : "");
+    if (key !== grainKey || grainStyle?.ownerDocument !== fdoc) { grainKey = key; clearTimeout(grainTimer); grainTimer = setTimeout(bakeGrain, 60); }
+    scheduleOverlays();
   }
+  // Writing a style element's text reparses it and restyles the page, even when the text is the same.
+  function setCss(id, css) {
+    const el = fdoc.getElementById(id);
+    if (el.textContent !== css) el.textContent = css;
+  }
+  // Measures and rebuilds the boxes, so at most once per frame however many edits or scroll events arrive.
+  let overlayRaf = 0;
+  function scheduleOverlays() { if (!overlayRaf) overlayRaf = requestAnimationFrame(() => { overlayRaf = 0; drawOverlays(); }); }
   /**
    * T3 Code's film grain (--surface-grain) is an SVG feTurbulence tile. The GPU re-renders that filter at every
    * new zoom level, which at 400-800% stalls the canvas for seconds. The preview swaps it for the same tile
    * rendered once into a bitmap (supersampled), which scales for free and looks the same at normal zoom.
    */
   const grainCache = new Map();
-  let grainStyle = null;
+  let grainStyle = null, grainKey = null, grainTimer = 0;
   async function bakeGrain() {
     if (!fdoc) return;
-    const doc = fdoc;
+    const doc = fdoc, asked = grainKey;
     if (!grainStyle || grainStyle.ownerDocument !== doc) {
       grainStyle = doc.createElement("style");
       grainStyle.id = "grain";
@@ -723,7 +769,7 @@
         grainCache.set(key, url);
       } catch { return; } // keep T3's own SVG grain if the bitmap can't be made
     }
-    if (doc === fdoc) grainStyle.textContent = `:root,html[data-theme-id]{--surface-grain:url("${url}")!important}`;
+    if (doc === fdoc && asked === grainKey) grainStyle.textContent = `:root,html[data-theme-id]{--surface-grain:url("${url}")!important}`;
   }
   function findTarget(el) {
     const control = el?.closest?.("button");
@@ -781,7 +827,7 @@
     // double-click: go one level up from what's selected (Figma's "select parent")
     fdoc.addEventListener("dblclick", (e) => { e.preventDefault(); if (S.tool !== "move") return; const up = ancestry(S.sel)[0]; if (up) select(up.sel, up.el); });
     fdoc.addEventListener("submit", (e) => e.preventDefault(), true);
-    fdoc.addEventListener("scroll", () => drawOverlays(), true);
+    fdoc.addEventListener("scroll", scheduleOverlays, true);
     fdoc.addEventListener("pointerdown", () => closeMenu(false), true);
     fdoc.addEventListener("keydown", onKey);
     fdoc.addEventListener("keyup", onKeyUp);
@@ -1201,7 +1247,10 @@
   function renderLeftBody() { refreshTab("layers"); refreshTab("assets"); }
 
   // ---------------------------------------------------------------- layers tree
+  let layersKey = null;
+  const styledKey = () => JSON.stringify(S.model.rules.map((r) => [r.sel, r.props.length > 0]));
   function renderLayers(p) {
+    layersKey = styledKey();
     const q = S.layerFilter.trim().toLowerCase();
     const search = h("input", { type: "search", placeholder: "레이어 찾기", "aria-label": "레이어 찾기", value: S.layerFilter, "data-fk": "layer-search" });
     search.addEventListener("input", () => { S.layerFilter = search.value; renderLeftBody(); });
@@ -3137,7 +3186,7 @@
   let codeEd = null;
   function codeEditor() {
     if (!codeEd) {
-      codeEd = window.T3Code({ vsBase: S.assetBase + "monaco/vs", data: DATA, text: S.text, onChange: (text) => request({ type: "text", text }), onHistory: (kind) => { flush(); bridge.send({ type: kind }); } });
+      codeEd = window.T3Code({ vsBase: S.assetBase + "monaco/vs", data: DATA, text: S.text, onChange: (text) => request({ type: "text", text }), onHistory: (kind) => { flush(); bridge.send({ type: kind }); }, onSave: saveNow });
       if (S.built) codeEd.setDiagnostics(S.built.diagnostics);
     }
     return codeEd;
@@ -3704,6 +3753,7 @@ public:
       e.preventDefault();
       return;
     }
+    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveNow(); return; }
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); flush(); bridge.send({ type: e.shiftKey ? "redo" : "undo" }); return; }
     if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); flush(); bridge.send({ type: "redo" }); return; }
     if (mod || e.altKey) return;

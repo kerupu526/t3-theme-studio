@@ -63,6 +63,40 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> std::io::Result<()> {
     fs::rename(&tmp, file)
 }
 
+/// Replaces the user's own file. The new text is complete on disk before it takes the old one's place, so a full
+/// disk or a crash can't leave a cut-off theme.
+pub fn replace_file(file: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+    let old = fs::metadata(file).ok();
+    // a rename could get past a read-only flag that a plain write respects
+    if old.as_ref().is_some_and(|m| m.permissions().readonly()) {
+        return Err(Error::new(ErrorKind::PermissionDenied, "읽기 전용 파일입니다"));
+    }
+    let mut tmp = file.as_os_str().to_owned();
+    tmp.push(format!(".t3studio-{}.tmp", std::process::id()));
+    let tmp = PathBuf::from(tmp);
+    let swap = || {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(data)?;
+        f.sync_all()?;
+        drop(f);
+        if let Some(m) = &old {
+            fs::set_permissions(&tmp, m.permissions())?;
+        }
+        fs::rename(&tmp, file)
+    };
+    swap().or_else(|e| {
+        let _ = fs::remove_file(&tmp);
+        // Another program may hold the file open without allowing a rename (Windows: 32 = sharing violation), or the
+        // folder may refuse new files. Writing in place still works there.
+        if e.kind() == ErrorKind::PermissionDenied || (cfg!(windows) && e.raw_os_error() == Some(32)) {
+            fs::write(file, data)
+        } else {
+            Err(e)
+        }
+    })
+}
+
 // ------------------------------------------------------------------------------------ analyze / publish
 
 /// Parse + build of one document.

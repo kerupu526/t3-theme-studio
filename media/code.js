@@ -1,5 +1,5 @@
 // Code panel: the whole .t3theme.css in Monaco (VS Code's editor), loaded the first time the panel opens.
-// window.T3Code({ vsBase, data, text, onChange(text) → Promise, onHistory("undo"|"redo") }) → { el, setText, setDiagnostics, focus }
+// window.T3Code({ vsBase, data, text, onChange(text) → Promise, onHistory("undo"|"redo"), onSave() }) → { el, setText, setDiagnostics, focus }
 (function () {
   "use strict";
   let loading = null;
@@ -188,7 +188,7 @@
         padding: { top: 8 }, ariaLabel: "테마 파일 코드",
       });
       model.onDidChangeContent(() => { if (applying) return; clearTimeout(timer); timer = setTimeout(send, 200); });
-      editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyS, send);
+      editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyS, () => { if (o.onSave) o.onSave(); else send(); });
       editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyZ, () => history("undo"));
       editor.addCommand(m.KeyMod.CtrlCmd | m.KeyMod.Shift | m.KeyCode.KeyZ, () => history("redo"));
       editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyY, () => history("redo"));

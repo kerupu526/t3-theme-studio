@@ -237,6 +237,34 @@ async fn studio_api() {
     assert_eq!(j["text"], other.as_str());
     assert_eq!(j["model"]["meta"]["name"], "Outside");
 
+    // ...also when it goes back to exactly what the studio itself last wrote
+    let t = tok.clone();
+    let ours = other.replace("@name Outside", "@name Ours");
+    let text = ours.clone();
+    let r = blocking(move || request(port, "POST", "/d/1/api/text", &[("X-Token", &t)], Some(&json!({ "text": text })))).await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    for (text, name) in [(&other, "Outside"), (&ours, "Ours"), (&other, "Outside")] {
+        std::fs::write(&src, text).unwrap();
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let t = tok.clone();
+        let r = blocking(move || request(port, "GET", "/d/1/api/state", &[("X-Token", &t)], None)).await;
+        let j: Value = serde_json::from_str(&r.body).unwrap();
+        assert_eq!(j["model"]["meta"]["name"], name);
+    }
+
+    // a read-only file refuses the edit, and no save leaves a temporary file behind
+    let mut perm = std::fs::metadata(&src).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&src, perm.clone()).unwrap();
+    let t = tok.clone();
+    let r = blocking(move || request(port, "POST", "/d/1/api/text", &[("X-Token", &t)], Some(&json!({ "text": "unsaved" })))).await;
+    assert_eq!(r.status, 400, "{}", r.body);
+    assert_eq!(std::fs::read_to_string(&src).unwrap(), other);
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    std::fs::set_permissions(&src, perm).unwrap();
+    assert!(!std::fs::read_dir(&tmp).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+
     // Trashing an open document must never bypass the editor's save handshake.
     let ht = htok.clone();
     let file = src.clone();

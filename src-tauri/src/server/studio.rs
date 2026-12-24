@@ -26,7 +26,6 @@ struct State {
     last: PublishResult,
     undo: Vec<String>,
     redo: Vec<String>,
-    self_write: Option<String>,
     /// T3 Code's current theme: None = not known yet (left out of messages), Some(Null) = none
     active: Option<Value>,
 }
@@ -69,6 +68,13 @@ fn b64(v: Option<&Value>) -> Vec<u8> {
     base64::engine::general_purpose::STANDARD_NO_PAD.decode(s).unwrap_or_default()
 }
 
+/// The pushed messages, ending at the first gap: a page that fell behind reconnects and reads the whole state
+/// again instead of going on without the edits it missed.
+fn pushed(rx: broadcast::Receiver<String>) -> impl futures_util::Stream<Item = String> {
+    use tokio_stream::StreamExt;
+    tokio_stream::wrappers::BroadcastStream::new(rx).map_while(|m| m.ok())
+}
+
 impl Studio {
     /// `base` is the absolute URL of the mount point without a trailing slash (http://127.0.0.1:1234/d/3).
     pub fn create(file: PathBuf, pause_file: PathBuf, themes_dir: PathBuf, cli: Option<PathBuf>, base: String, log: Log) -> Result<Arc<Studio>, String> {
@@ -91,7 +97,7 @@ impl Studio {
             origin: base,
             log,
             t3,
-            state: Mutex::new(State { text, publisher, live, last, undo: vec![], redo: vec![], self_write: None, active: None }),
+            state: Mutex::new(State { text, publisher, live, last, undo: vec![], redo: vec![], active: None }),
             tx: Mutex::new(Some(tx)),
             watchers: Mutex::new(vec![]),
             assets_watched: Mutex::new(false),
@@ -182,7 +188,7 @@ impl Studio {
             return Ok(());
         }
         // Commit the in-memory state only after the file accepts the edit.
-        std::fs::write(&self.file, next.as_bytes()).map_err(|e| e.to_string())?;
+        host::replace_file(&self.file, next.as_bytes()).map_err(|e| e.to_string())?;
         if history {
             let prev = st.text.clone();
             st.undo.push(prev);
@@ -191,8 +197,7 @@ impl Studio {
             }
             st.redo.clear();
         }
-        st.text = next.clone();
-        st.self_write = Some(next);
+        st.text = next;
         self.republish(st);
         self.broadcast(&json!({
             "type": "text", "text": st.text, "from": from,
@@ -242,9 +247,10 @@ impl Studio {
     fn watch_file(self: &Arc<Self>) {
         let dir = self.base_dir.clone();
         self.debounce(&dir, 120, |s| {
-            let Ok(disk) = std::fs::read_to_string(&s.file) else { return };
+            // Read under the lock: text read before one of our own saves would undo that save here.
             let mut st = s.state.lock().unwrap();
-            if disk != st.text && Some(&disk) != st.self_write.as_ref() {
+            let Ok(disk) = std::fs::read_to_string(&s.file) else { return };
+            if disk != st.text {
                 let prev = std::mem::replace(&mut st.text, disk);
                 st.undo.push(prev);
                 st.redo.clear();
@@ -439,8 +445,7 @@ impl Studio {
         let Some(rx) = self.tx.lock().unwrap().as_ref().map(|t| t.subscribe()) else { return http::not_found() };
         use futures_util::StreamExt;
         let hi = futures_util::stream::once(async { Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(b": hi\n\n")) });
-        let msgs = tokio_stream::wrappers::BroadcastStream::new(rx)
-            .filter_map(|m| async move { m.ok().map(|s| Ok::<Bytes, std::convert::Infallible>(Bytes::from(format!("data: {}\n\n", s)))) });
+        let msgs = pushed(rx).map(|s| Ok::<Bytes, std::convert::Infallible>(Bytes::from(format!("data: {}\n\n", s))));
         let mut r = send(StatusCode::OK, Body::from_stream(hi.chain(msgs)), "text/event-stream");
         r.headers_mut().insert("connection", axum::http::HeaderValue::from_static("keep-alive"));
         r
@@ -508,4 +513,24 @@ fn clock() -> String {
     // local offset isn't available without a time crate; the log only needs something readable
     let s = secs % 86400;
     format!("{:02}:{:02}:{:02} UTC", s / 3600, (s / 60) % 60, s % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::StreamExt;
+
+    #[tokio::test]
+    async fn a_page_that_fell_behind_is_disconnected() {
+        let (tx, rx) = broadcast::channel(2);
+        let behind = pushed(rx);
+        for i in 0..5 {
+            tx.send(i.to_string()).unwrap();
+        }
+        let next = pushed(tx.subscribe());
+        tx.send("5".into()).unwrap();
+        drop(tx);
+        assert!(behind.collect::<Vec<_>>().await.is_empty());
+        assert_eq!(next.collect::<Vec<_>>().await, ["5"]);
+    }
 }

@@ -771,6 +771,97 @@ fn syntax_css(syntax: &Value) -> String {
     out
 }
 
+/// The rules build() appends for the prompt text: proofing marks under a text gradient, and the placeholder's
+/// box. from_json() recognizes this exact text at the end of a published theme.
+fn prompt_css(rules: &[Rule]) -> String {
+    let mut css = String::new();
+    // Match promptProofingCss in the preview, including unedited older themes.
+    for r in rules {
+        if r.sel != ".composer-tiptap" || r.target.is_some() || !r.props.iter().any(|(p, _)| p == "--studio-text-gradient") {
+            continue;
+        }
+        for selector in [
+            ".composer-tiptap p",
+            ".composer-tiptap :where(*)::spelling-error, .composer-tiptap::spelling-error",
+            ".composer-tiptap :where(*)::grammar-error, .composer-tiptap::grammar-error",
+        ] {
+            css.push('\n');
+            css.push_str(&super::model::prefix_selector(selector, &r.mode));
+            css.push_str(" { color: transparent !important; caret-color: var(--foreground, CanvasText); }");
+        }
+    }
+    // Match promptLayoutCss in the preview: the placeholder shares the prompt text's grid cell, so
+    // it gets the text's -m-1 p-1 box once and then the text's position, width and spacing per mode.
+    // The text is a block in a block and the placeholder a grid item, so auto margins are adjusted.
+    let copies: Vec<(&str, Vec<(String, String)>)> = rules
+        .iter()
+        .filter(|r| r.sel == ".composer-tiptap" && r.target.is_none())
+        .filter_map(|r| {
+            let mut shared: Vec<(String, String)> = r
+                .props
+                .iter()
+                .map(|(p, v)| (p.clone(), js_trim(v).to_string()))
+                .filter(|(p, v)| PROMPT_SHARED.is_match(p) && !v.is_empty())
+                .map(|(p, v)| {
+                    let v = if v == "auto" && PROMPT_V_MARGIN.is_match(&p) { "0px".to_string() } else { v };
+                    (p, v)
+                })
+                .collect();
+            if shared.iter().any(|(p, v)| PROMPT_H_MARGIN.is_match(p) && AUTO_WORD.is_match(v)) && !shared.iter().any(|(p, _)| p == "width") {
+                shared.push(("width".into(), "100%".into()));
+            }
+            (!shared.is_empty()).then_some((r.mode.as_str(), shared))
+        })
+        .collect();
+    if !copies.is_empty() {
+        css.push('\n');
+        css.push_str(PROMPT_PLACEHOLDER);
+        css.push_str(" { margin: calc(var(--spacing) * -1); padding: var(--spacing); }");
+        for (mode, shared) in copies {
+            css.push('\n');
+            css.push_str(&super::model::prefix_selector(PROMPT_PLACEHOLDER, mode));
+            css.push_str(" {");
+            for (p, v) in shared {
+                css.push_str(&format!(" {p}: {v};"));
+            }
+            css.push_str(" }");
+        }
+    }
+    css
+}
+
+/// Takes the prompt rules behind prompt_css() out of published CSS, along with that generated text, so the
+/// designer can edit them and build() writes the generated part again. CSS that doesn't end with exactly what
+/// its own prompt rules generate was written by hand and stays as it is.
+fn take_prompt_rules(css: &str) -> Option<(String, Vec<Rule>)> {
+    let css = js_trim_end(css);
+    let u16 = U16Map::new(css);
+    let (_, found, _) = scan(css, 0, css.len());
+    let mut spans = Vec::new();
+    let mut rules = Vec::new();
+    for r in found {
+        let (_, one) = parse_designer(Some(false), css, r.sel_start, r.close + 1, &u16, &mut Vec::new());
+        let Some(one) = one.into_iter().next().filter(|x| x.sel == ".composer-tiptap") else { continue };
+        // the designer never writes nested rules, nor the same selector and mode twice
+        if css[r.open + 1..r.close].contains('{') || rules.iter().any(|x: &Rule| x.mode == one.mode) {
+            return None;
+        }
+        spans.push(r.sel_start..r.close + 1);
+        rules.push(one);
+        let generated = prompt_css(&rules);
+        let Some(user) = css.strip_suffix(&generated).filter(|u| !generated.is_empty() && spans.iter().all(|s| s.end <= u.len())) else { continue };
+        let mut rest = String::new();
+        let mut pos = 0;
+        for s in spans {
+            rest += &user[pos..s.start];
+            pos = s.end;
+        }
+        rest += &user[pos..];
+        return Some((js_trim(&rest).to_string(), rules));
+    }
+    None
+}
+
 /// Build the JSON for <themesDir>/<id>.json. Inlines local url()s relative to `base_dir`.
 pub fn build(parsed: &Parsed, base_dir: Option<&Path>) -> Built {
     let d = data();
@@ -821,59 +912,7 @@ pub fn build(parsed: &Parsed, base_dir: Option<&Path>) -> Built {
     if let Some(syntax) = &parsed.syntax {
         css = syntax_css(syntax) + &css;
     }
-    // Match promptProofingCss in the preview, including unedited older themes.
-    for r in &parsed.rules {
-        if r.sel != ".composer-tiptap" || r.target.is_some() || !r.props.iter().any(|(p, _)| p == "--studio-text-gradient") {
-            continue;
-        }
-        for selector in [
-            ".composer-tiptap p",
-            ".composer-tiptap :where(*)::spelling-error, .composer-tiptap::spelling-error",
-            ".composer-tiptap :where(*)::grammar-error, .composer-tiptap::grammar-error",
-        ] {
-            css.push('\n');
-            css.push_str(&super::model::prefix_selector(selector, &r.mode));
-            css.push_str(" { color: transparent !important; caret-color: var(--foreground, CanvasText); }");
-        }
-    }
-    // Match promptLayoutCss in the preview: the placeholder shares the prompt text's grid cell, so
-    // it gets the text's -m-1 p-1 box once and then the text's position, width and spacing per mode.
-    // The text is a block in a block and the placeholder a grid item, so auto margins are adjusted.
-    let copies: Vec<(&str, Vec<(String, String)>)> = parsed
-        .rules
-        .iter()
-        .filter(|r| r.sel == ".composer-tiptap" && r.target.is_none())
-        .filter_map(|r| {
-            let mut shared: Vec<(String, String)> = r
-                .props
-                .iter()
-                .map(|(p, v)| (p.clone(), js_trim(v).to_string()))
-                .filter(|(p, v)| PROMPT_SHARED.is_match(p) && !v.is_empty())
-                .map(|(p, v)| {
-                    let v = if v == "auto" && PROMPT_V_MARGIN.is_match(&p) { "0px".to_string() } else { v };
-                    (p, v)
-                })
-                .collect();
-            if shared.iter().any(|(p, v)| PROMPT_H_MARGIN.is_match(p) && AUTO_WORD.is_match(v)) && !shared.iter().any(|(p, _)| p == "width") {
-                shared.push(("width".into(), "100%".into()));
-            }
-            (!shared.is_empty()).then_some((r.mode.as_str(), shared))
-        })
-        .collect();
-    if !copies.is_empty() {
-        css.push('\n');
-        css.push_str(PROMPT_PLACEHOLDER);
-        css.push_str(" { margin: calc(var(--spacing) * -1); padding: var(--spacing); }");
-        for (mode, shared) in copies {
-            css.push('\n');
-            css.push_str(&super::model::prefix_selector(PROMPT_PLACEHOLDER, mode));
-            css.push_str(" {");
-            for (p, v) in shared {
-                css.push_str(&format!(" {p}: {v};"));
-            }
-            css.push_str(" }");
-        }
-    }
+    css += &prompt_css(&parsed.rules);
     let css_chars = utf16_len(&css);
     let asset_chars: usize = assets.iter().map(|a| a.chars).sum();
     if css_chars > d.limits.css_chars {
@@ -1049,10 +1088,14 @@ pub fn from_json(json: &str, fallback_id: &str) -> Result<String, String> {
     *colors.get_mut(appearance) = if truthy(get("colors")) { spread_colors(get("colors")) } else { IndexMap::new() };
     let variant = get("variants").filter(|v| truthy(Some(v))).and_then(|v| v.get(other)).filter(|v| truthy(Some(v)));
     *colors.get_mut(other) = spread_colors(variant);
+    let mut rules = vec![];
     let raw = if truthy(get("css")) {
         let css = js_string(get("css").unwrap());
         let generated = get("syntax").map(syntax_css).unwrap_or_default();
-        let user = css.strip_prefix(&generated).unwrap_or(&css);
+        let mut user = css.strip_prefix(&generated).unwrap_or(&css).to_string();
+        if let Some((rest, taken)) = take_prompt_rules(&user) {
+            (user, rules) = (rest, taken);
+        }
         format!("/* ── 직접 작성 CSS (가져온 테마) ── */\n{user}\n")
     } else {
         SAMPLE_RAW.to_string()
@@ -1062,12 +1105,13 @@ pub fn from_json(json: &str, fallback_id: &str) -> Result<String, String> {
         return Err("구문 강조 설정 형식을 확인해 주세요.".into());
     }
     Ok(serialize(&Model {
-        important: None,
+        // the taken rules carry their own !important flags
+        important: (!rules.is_empty()).then_some(false),
         syntax,
         meta: Meta { id, name, appearance: appearance.into() },
         colors,
         fonts: vec![],
-        rules: vec![],
+        rules,
         raw,
     }))
 }
@@ -1088,6 +1132,59 @@ mod tests {
         let css = built.theme["css"].as_str().unwrap();
         assert!(css.contains(".dark .composer-tiptap::spelling-error"));
         assert!(css.contains(".dark .composer-tiptap::grammar-error"));
+    }
+
+    #[test]
+    fn imported_prompt_gradient_stays_editable() {
+        let words = |b: &Built| b.theme["css"].as_str().unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+        let gradient = |mode: &str| Rule {
+            sel: ".composer-tiptap".into(),
+            mode: mode.into(),
+            props: [
+                ("--studio-text-gradient", "linear-gradient(135deg in oklch, #ff0000 0%, #0000ff 100%)"),
+                ("background-image", "var(--studio-text-gradient)"),
+                ("background-clip", "text"),
+                ("-webkit-text-fill-color", "transparent"),
+                ("padding-left", "12px"),
+            ].map(|(p, v)| (p.to_string(), v.to_string())).to_vec(),
+            ..Rule::default()
+        };
+        for modes in [&["all"][..], &["dark"], &["light"], &["light", "dark"]] {
+            for important in [true, false] {
+                let mut m = to_model(&parse_editor(&template("demo", "Demo", "dark", true, true)));
+                m.important = Some(important);
+                m.rules.extend(modes.iter().map(|x| gradient(x)));
+                let built = build(&parse_editor(&serialize(&m)), None);
+                let text = from_json(&theme_json(&built.theme), "demo").unwrap();
+                let mut back = to_model(&parse_editor(&text));
+                assert_eq!(back.rules.iter().map(|r| r.mode.as_str()).collect::<Vec<_>>(), modes);
+                assert!(!back.raw.contains(".composer-tiptap") && !back.raw.contains(".text-placeholder"), "{}", back.raw);
+                assert!(back.raw.contains("svg.lucide") && back.raw.contains("[data-user-message-bubble]"));
+                // nothing is lost or doubled on the way back
+                let again = build(&parse_editor(&text), None);
+                let sorted = |b: &Built| { let w = words(b); let mut v: Vec<String> = w.split('}').map(|x| x.trim().to_string()).collect(); v.sort(); v };
+                assert_eq!(sorted(&again), sorted(&built));
+                // removing the gradient leaves readable text in every mode
+                back.rules.clear();
+                let cleared = build(&parse_editor(&serialize(&back)), None);
+                assert!(!words(&cleared).contains("transparent"), "{}", words(&cleared));
+            }
+        }
+    }
+
+    #[test]
+    fn import_keeps_handwritten_prompt_css() {
+        let proof = ".composer-tiptap p { color: transparent !important; caret-color: var(--foreground, CanvasText); }";
+        for css in [
+            proof.to_string(),
+            format!(".composer-tiptap {{ color: red; }}\n{proof}"),
+            format!(".composer-tiptap {{ --studio-text-gradient: linear-gradient(red, blue); }}\n{proof}"),
+        ] {
+            let input = serde_json::json!({"id":"demo","name":"Demo","appearance":"dark","css":css});
+            let m = to_model(&parse_editor(&from_json(&input.to_string(), "demo").unwrap()));
+            assert!(m.rules.is_empty());
+            assert!(m.raw.contains(&css), "{}", m.raw);
+        }
     }
 
     #[test]

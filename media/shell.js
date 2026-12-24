@@ -173,6 +173,32 @@
     if (info.warning) toast(info.warning, "err");
     return t;
   }
+  // The desktop app asks before its window goes (src-tauri/src/app.rs): every tab and its panel windows save first.
+  let closingApp = false;
+  async function closeApp() {
+    const quit = () => window.__TAURI__.window.getCurrentWindow().destroy();
+    // pressed again while a save hangs: let the user decide instead of waiting forever
+    if (closingApp) return confirmQuit("저장이 아직 끝나지 않았습니다.", quit);
+    closingApp = true;
+    const failed = [];
+    await Promise.all(S.tabs.map(async (t) => {
+      try { await t.frame.contentWindow.__t3studio?.flush(); } catch { failed.push(t.name); }
+    }));
+    closingApp = false;
+    if (failed.length) confirmQuit(`저장하지 못한 변경 사항이 있습니다: ${failed.join(", ")}`, quit);
+    else await quit();
+  }
+  window.__t3shellClose = closeApp;
+  let quitDialog = null;
+  function confirmQuit(text, quit) {
+    if (quitDialog) return;
+    quitDialog = dialog("저장하지 않고 닫으시겠습니까?", (close) => [
+      h("p", {}, text),
+      h("div", { class: "foot" },
+        h("button", { type: "button", class: "btn ghost", autofocus: true, onclick: () => close() }, "취소"),
+        h("button", { type: "button", class: "btn danger", onclick: quit }, "저장하지 않고 닫기")),
+    ], { onClose: () => { quitDialog = null; } });
+  }
   async function closeTab(n) {
     const t = tabById(n);
     if (!t || t.closing) return false;

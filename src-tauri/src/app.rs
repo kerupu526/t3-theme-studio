@@ -277,9 +277,15 @@ pub fn run(a: Args) {
                 let _ = w.show();
             }
             tune_webview(&w);
+            // The page saves every tab and then destroys the window (closeApp in shell.js).
             // panel windows belong to the main one: they go when it goes
             let close_app = handle.clone();
+            let w2 = w.clone();
             w.on_window_event(move |e| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                    api.prevent_close();
+                    let _ = w2.eval("if (window.__t3shellClose) window.__t3shellClose(); else window.__TAURI__.window.getCurrentWindow().destroy()");
+                }
                 if let tauri::WindowEvent::Destroyed = e {
                     for (label, pw) in close_app.webview_windows() {
                         if label != "main" {
